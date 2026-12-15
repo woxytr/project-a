@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "on-background": "#e3e2e8", "secondary": "#dcb8ff", "on-secondary-fixed-variant": "#6700b5", "error": "#ffb4ab", "tertiary-fixed": "#fce363", "secondary-fixed-dim": "#dcb8ff", "on-primary": "#003734", "inverse-primary": "#006a64", "surface-dim": "#121317", "tertiary-container": "#fce363", "secondary-container": "#7701d0", "on-tertiary": "#393000", "secondary-fixed": "#efdbff", "on-error": "#690005", "primary-fixed-dim": "#3cdcd1", "on-primary-fixed-variant": "#00504b", "surface-variant": "#343439", "on-tertiary-container": "#736400", "on-surface": "#e3e2e8", "on-secondary-fixed": "#2c0051", "surface-container-low": "#1a1b20", "surface-container-lowest": "#0d0e12", "outline-variant": "#3c4948", "on-secondary-container": "#dcb7ff", "surface-container-highest": "#343439", "on-tertiary-fixed-variant": "#524700", "tertiary": "#ffffff", "surface-tint": "#3cdcd1", "error-container": "#93000a", "surface-bright": "#38393e", "inverse-surface": "#e3e2e8", "surface-container-high": "#292a2e", "background": "#121317", "on-secondary": "#480081", "inverse-on-surface": "#2f3035", "on-tertiary-fixed": "#211b00", "surface-container": "#1f1f24", "outline": "#859491", "primary-container": "#62f9ee", "on-surface-variant": "#bacac7", "tertiary-fixed-dim": "#dec74a", "primary-fixed": "#62f9ee", "on-primary-container": "#00716b", "surface": "#121317", "on-primary-fixed": "#00201e", "primary": "#ffffff", "on-error-container": "#ffdad6" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "space-md": "1rem", "space-lg": "1.5rem", "gutter": "0.75rem", "space-xs": "0.25rem", "space-xl": "2rem", "space-sm": "0.5rem", "margin": "1rem" }, fontFamily: { "label-sm": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "headline-md": ["Space Grotesk"], "headline-lg": ["Space Grotesk"], "display-hero": ["Space Grotesk"], "body-lg": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"], "headline-sm": ["Space Grotesk"], "body-md": ["Plus Jakarta Sans"], "timecode": ["Space Grotesk"] }, fontSize: { "label-sm": ["10px", { lineHeight: "12px", letterSpacing: "0.06em", fontWeight: "700" }], "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.02em", fontWeight: "600" }], "headline-md": ["22px", { lineHeight: "28px", letterSpacing: "-0.01em", fontWeight: "600" }], "headline-lg": ["28px", { lineHeight: "34px", letterSpacing: "-0.02em", fontWeight: "700" }], "display-hero": ["36px", { lineHeight: "44px", letterSpacing: "-0.03em", fontWeight: "700" }], "body-lg": ["16px", { lineHeight: "24px", fontWeight: "400" }], "body-sm": ["12px", { lineHeight: "16px", fontWeight: "400" }], "label-lg": ["14px", { lineHeight: "18px", letterSpacing: "0.01em", fontWeight: "600" }], "headline-sm": ["18px", { lineHeight: "24px", fontWeight: "600" }], "body-md": ["14px", { lineHeight: "20px", fontWeight: "400" }], "timecode": ["12px", { lineHeight: "16px", letterSpacing: "0.04em", fontWeight: "500" }] } } } }</script><style>@layer base{html,body{width:100%;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.4)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><img alt="WatchWith Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1VWLNJKdc0o2gjmRBX3XzHlAxBCdXUpzQ6sDnsY2J9hnNNaeEiqFF35NL0BIaOAFO_SX7W2ai0-S-rX49J6s5lV5SiQSjySeL_X0y4HZtps-1ipfX7AFfS3eSIfEym9UStqayhKXYpekP3_sBXpbMEuYik5XJuz3pO4-BizEMDkLvlNBiJWhgD4popscxG0bwgtwsvp8y5gET2Bmv5p-I0mX8oBURPmbJ2yXJDicNGg9x-s3u1on2GxnhM"/><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-primary">WatchWith</span></div><div class="flex items-center gap-space-xs"><button aria-label="Notifications" class="relative w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors"><span class="material-symbols-outlined text-[24px]">notifications</span><span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-primary-container shadow-[0_0_8px_rgba(98,249,238,0.9)]"></span></button><button aria-label="Profile" class="w-11 h-11 flex items-center justify-center"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-primary-container/40" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD3UFe24vpp7EpaZSuHq2bLHTJ04gHtn9rpHwt-Oj_2uSchH85wCvX5UhMRQCbycvKji7eSuNfuHgZEIrYHLF4Z_vTvwql8s9o3E_PxocKBmDFTEv1cwSy8i-iEySDekZNQdnIwNbKCnXR8zc8SYPIZ9xpiyR5jz-RmXkCoTxysQuEOBSIHBxkj_OiMX7MPbucwhl2HFDSGrzeo2wkrJidtQIXSIbg7Cj4HiTR8JuST5dEGb1NhxHpn-w"/></button></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Top Utility Bar -->
+<div class="px-margin pt-space-sm pb-space-xs flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="font-headline-md text-headline-md text-primary font-bold tracking-tight">Profilim</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-primary-fixed text-[11px] font-semibold flex items-center gap-1 shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+        VIP Sinefil
+      </span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button aria-label="QR Kod ve Paylaş" class="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:text-primary transition-all active:scale-95">
+<span class="material-symbols-outlined text-[20px]">qr_code_2</span>
+</button>
+<button aria-label="Ayarlar" class="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:text-primary transition-all active:scale-95">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+</button>
+</div>
+</div>
+<!-- Profile Showcase Card -->
+<div class="px-margin pt-space-xs pb-space-sm">
+<div class="relative overflow-hidden rounded-xl bg-surface-container-low p-space-md shadow-xl">
+<!-- Glow Gradients -->
+<div class="absolute -top-16 -right-16 w-44 h-44 rounded-full bg-secondary-container/20 blur-3xl pointer-events-none"></div>
+<div class="absolute -bottom-16 -left-16 w-40 h-40 rounded-full bg-primary-container/15 blur-3xl pointer-events-none"></div>
+<!-- Avatar & Identity Strip -->
+<div class="relative flex items-start gap-space-md">
+<!-- Avatar Wrapper -->
+<div class="relative flex-shrink-0">
+<div class="w-20 h-20 rounded-full p-[2.5px] bg-gradient-to-tr from-primary-fixed via-secondary to-primary-container shadow-[0_0_18px_rgba(98,249,238,0.35)]">
+<img class="w-full h-full object-cover rounded-full bg-surface-container-highest" data-alt="Cinematic portrait of young Turkish cinephile Eren Kara in ambient neon teal and deep violet cyber lighting, high contrast dramatic studio portrait shot on 85mm lens with soft bokeh" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBiUK5bEHvu_8Nkz8XRYGBf3_aCQmu-cvIGGtLBdBNRQ9WOfCl8VQLrhASMmKuSXI6USkzH5SjF1QJp3KoMNuALeSzxqU7TFaR0KvzHm5_CIcM2Eo6hYqz3P4-wDu7CTIzLZTcjh1SPPxHX4ZSvlAUGSFCrWOUDrmhU-Dj189Aj4yk582YmizUTHrxUxdhVCJmO6I503rq3KiAlSr3b0HV_v3G1SHxvHItG8U4tEYc_U6jbh2N3a3pWgg"/>
+</div>
+<!-- Online status dot -->
+<div class="absolute bottom-0 right-1 w-4 h-4 rounded-full bg-surface-container-low flex items-center justify-center">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container shadow-[0_0_8px_rgba(98,249,238,0.9)]"></span>
+</div>
+</div>
+<!-- User Data -->
+<div class="flex-1 min-w-0 pt-0.5">
+<div class="flex items-center gap-1.5 flex-wrap">
+<h1 class="font-headline-sm text-headline-sm text-primary font-bold truncate">Eren Kara</h1>
+<span class="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-secondary-container/40 text-secondary text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[13px] text-tertiary-fixed" style="font-variation-settings: 'FILL' 1;">stars</span>
+              PRO
+            </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">@erenk • İstanbul, TR</p>
+<div class="mt-2 flex items-center gap-1.5 text-on-surface font-body-sm text-[13px] leading-tight">
+<span class="text-tertiary-fixed">🍿</span>
+<span class="line-clamp-1 text-on-surface">Hafta sonu Blade Runner &amp; Nolan maratonu 🌌 • 4K HDR</span>
+</div>
+</div>
+</div>
+<!-- Quick Stats Trio (Bento Micro-Grid) -->
+<div class="mt-space-md grid grid-cols-3 gap-space-xs bg-surface-container/70 rounded-lg p-space-sm backdrop-blur-md">
+<div class="flex flex-col items-center justify-center py-1">
+<span class="font-headline-sm text-headline-sm font-bold text-primary-fixed tracking-tight">342s</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-[10px]">Birlikte İzleme</span>
+</div>
+<div class="flex flex-col items-center justify-center py-1 bg-surface-container-high/40 rounded">
+<span class="font-headline-sm text-headline-sm font-bold text-secondary tracking-tight">48</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-[10px]">Yönetilen Oda</span>
+</div>
+<div class="flex flex-col items-center justify-center py-1">
+<span class="font-headline-sm text-headline-sm font-bold text-primary tracking-tight">124</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-[10px]">Arkadaş</span>
+</div>
+</div>
+<!-- Action Buttons Pair -->
+<div class="mt-space-sm flex items-center gap-space-sm">
+<button class="flex-1 h-11 rounded-full bg-gradient-to-r from-primary-fixed-dim via-primary-container to-secondary text-surface-container-lowest font-label-lg text-label-lg font-bold flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(98,249,238,0.3)] active:scale-98 transition-transform">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">add_circle</span>
+<span>Oda Başlat</span>
+</button>
+<button class="h-11 px-space-md rounded-full bg-surface-container-high hover:bg-surface-variant text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-1.5 transition-colors active:scale-98">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+<span>Düzenle</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Notification Banner: Pending Friend Requests -->
+<div class="px-margin pt-space-xs pb-space-xs">
+<div class="flex items-center justify-between p-3 rounded-lg bg-surface-container-low shadow-sm">
+<div class="flex items-center gap-3 min-w-0">
+<div class="relative w-9 h-9 rounded-full bg-secondary-container/60 flex items-center justify-center text-secondary-fixed flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">group_add</span>
+<span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary-container shadow-[0_0_6px_rgba(98,249,238,0.8)]"></span>
+</div>
+<div class="min-w-0 flex-1">
+<p class="font-label-md text-label-md text-primary font-semibold truncate">2 Yeni Arkadaşlık İsteği</p>
+<p class="font-body-sm text-[11px] text-on-surface-variant truncate">Cemre G. ve 1 diğer kişi seninle izlemek istiyor</p>
+</div>
+</div>
+<button class="h-8 px-3 rounded-full bg-surface-container-high hover:bg-surface-bright text-primary-fixed font-label-sm text-label-sm font-bold flex items-center gap-1 flex-shrink-0 transition-colors">
+<span>Gör</span>
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- Live Watch Parties / Şu An İzliyorlar (Horizontal Carousel) -->
+<div class="pt-space-sm pb-space-xs flex flex-col">
+<div class="px-margin flex items-center justify-between mb-space-xs">
+<div class="flex items-center gap-2">
+<span class="flex h-2.5 w-2.5 relative">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-error opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-error"></span>
+</span>
+<h2 class="font-headline-sm text-headline-sm text-primary font-bold">Şu An Canlı İzlendi</h2>
+</div>
+<span class="font-label-sm text-label-sm text-primary-container font-semibold">2 Oda Aktif</span>
+</div>
+<!-- Scrollable Cards -->
+<div class="flex gap-space-sm overflow-x-auto px-margin pb-2 pt-1 no-scrollbar">
+<!-- Card 1: Dune -->
+<div class="flex-shrink-0 w-[270px] rounded-xl bg-surface-container-low overflow-hidden shadow-lg flex flex-col">
+<div class="relative h-28 w-full bg-surface-container-highest">
+<img class="w-full h-full object-cover" data-alt="Cinematic still from Dune sci-fi desert landscape with colossal spice harvester under hazy golden and violet sci-fi horizon, deep cinematic mood 4k" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAdRyqZXuW8bvr_GuxTT-yd5TGEZIvtfh8DDuRXkOT9Jx4EIb0AXjpUg2Kp8r0oHUpHB3wvw0APxhWdvvySjfScSA-fXUvby0CTgJiH1iKQvTn4FW71GJLqcdREWbWFRLTzOEkopJEF-LCn1qfVcIwmuSQK1b8uSUNco-ltf7lSA7jVDYDf37NtO6iHpvYhPQnaX-Pgm4wFaQSv_IpN-pDPn4OoT3R0F_k2Qpa_JQkkUJ7iHJchME8Ybw"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-surface-container-low/30 to-transparent"></div>
+<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-error/80 backdrop-blur-md text-primary font-label-sm text-[10px] font-bold flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+            CANLI SYNC
+          </span>
+<span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md text-on-surface font-timecode text-timecode text-[10px]">
+            1:14:20
+          </span>
+<!-- Participant avatars stacked -->
+<div class="absolute bottom-2 left-2 flex items-center -space-x-1.5">
+<div class="w-6 h-6 rounded-full overflow-hidden shadow-sm">
+<img class="w-full h-full object-cover" data-alt="Portrait of young woman avatar smiling softly under neon cyan ambient light" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCgEwZXOJWVs4BiATc3rH6t1Eo1eyijHRhyjIaKKkDguYXpkNW23aWHZIET9H2oJEqQCSiAwD9h7o03oVLOpPtQr-6yxbngH022Ki59C2EUyS7yoPfQ2EHEW10OxBC7L9t8QACK9LPgGJy63K2EA1P5YWZPKm8DnuD_0c_a-jvutCzjDcBFYgAwQbv6Ec2uNbg6jfoKvvbfP0TLPC0NpDrL6UDUAza8Tjyk6Rsv6YLnrandhSPznjlWNA"/>
+</div>
+<div class="w-6 h-6 rounded-full overflow-hidden shadow-sm">
+<img class="w-full h-full object-cover" data-alt="Portrait of hipster film fan avatar in dark room with cinematic purple rim light" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAkDWHIU-SfM4zR206zyFq-LLAa9NAcoIKr8FLpA5lilmRVZSToQXFgLQ4t0_Rv08dFswmJEMfWi2yGcb47qqYTF6LkvRn3eM2NVKjsXhzWxCywUum7_QcLqyUhDIpQqNbyNI8ofFjskPGgpBfI3Ud5tdwZkTO3-e1lEZpe25K3gZLGEYFh35Q6S9CHJsBYdW6zvyoxJIGeYG95GRph66sEYcFXsIYB-bOo51bs4K5FYYPCvbtXnH0u3w"/>
+</div>
+<div class="w-6 h-6 rounded-full overflow-hidden shadow-sm">
+<img class="w-full h-full object-cover" data-alt="Creative artist avatar with glasses cinematic atmospheric glow" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAxeGZK2bwxYwOo3qepCaCgR6GimFDPV6i5DflxpYfl04POBGdeUM0Exa9MHFOaUGxMII1FfwFE8XTkUqXOukkBQ1UaM4zVyv7-LgyVhgCvdnB7cK-IkpHLWFNg4qucq0_Scf-QifA0oTRTu1RgQOOxl8hcfmq3mAwqcnZ0tAmQ_wNN81H0tbFPDgSLasNdPybJ2Lp9_57cFeTgffAe6penWFumkW-shqVJEcQYBcr-gMkOkyewvZTiGg"/>
+</div>
+<div class="w-6 h-6 rounded-full bg-secondary-container text-secondary text-[9px] font-bold flex items-center justify-center">
+              +2
+            </div>
+</div>
+</div>
+<div class="p-3 flex flex-col flex-1 justify-between gap-2">
+<div>
+<div class="flex items-center justify-between gap-1">
+<h3 class="font-headline-sm text-[15px] font-bold text-primary truncate">Dune: Part Two</h3>
+</div>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">Zeynep M. • "Arrakis Seferleri"</p>
+</div>
+<button class="w-full h-8 rounded-full bg-gradient-to-r from-primary-fixed-dim to-primary-container text-surface-container-lowest font-label-sm text-label-sm font-bold flex items-center justify-center gap-1 shadow-[0_0_10px_rgba(98,249,238,0.25)] active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+<span>Odaya Katıl</span>
+</button>
+</div>
+</div>
+<!-- Card 2: Cyberpunk -->
+<div class="flex-shrink-0 w-[270px] rounded-xl bg-surface-container-low overflow-hidden shadow-lg flex flex-col">
+<div class="relative h-28 w-full bg-surface-container-highest">
+<img class="w-full h-full object-cover" data-alt="Futuristic cyber metropolis skyline at midnight with vibrant neon magenta and electric cyan holographic projections and speeding retro vehicles" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAu75j0dEgjG-vWsguzrm7BJQliK8SJZTkhd_zea84QixZA144YSn75L6fOSxhlBMNG-E2mc8XvyNWJbTvrGYF7WRyY1UbHv3wCBFAoeOtI7ahvvRe4jw_-x_7t7-RMcMgMuh1Ok8w3CzS68Ybw_E5ykorQIz74AnNaZl_gzyzBzGjLYMcEOT6o4xlSZ5M1YXPdGzULdZv-EHZOpvu7dgZRHAaJGEdqgc75zvBiEyixwwexJHNCG9Do4A"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-surface-container-low/30 to-transparent"></div>
+<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-secondary-container/90 backdrop-blur-md text-secondary-fixed font-label-sm text-[10px] font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">headphones</span>
+            SES AÇIK
+          </span>
+<span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md text-on-surface font-timecode text-timecode text-[10px]">
+            Bölüm 4
+          </span>
+<!-- Participant avatars stacked -->
+<div class="absolute bottom-2 left-2 flex items-center -space-x-1.5">
+<div class="w-6 h-6 rounded-full overflow-hidden shadow-sm">
+<img class="w-full h-full object-cover" data-alt="Portrait of anime enthusiast user with neon teal reflections" src="https://lh3.googleusercontent.com/aida-public/AB6AXuADUoqJ96Lrw-HqP1oc3E8xPaupA1Kt8pjUnvf2Dy2g-PkMNujh1kRDC_WlnVd2t6606KSUNm_vRYRS9CEVxghaofKulFxpK5ykfGRTy3o1w6q3o6kJDKJicZjdyc1WcGh1UV_ERsgGffqVAqPvZq703iyJaAEsY0yqb2yfu6wl2jYF2XawyD9DVgyuIaNVTZsIMAMgd9_dlmj8Du5rgUMPCD91ypPgPENbEmOX_FKKsBdWXsvH0XiVQQ"/>
+</div>
+<div class="w-6 h-6 rounded-full bg-surface-container-high text-primary-fixed text-[9px] font-bold flex items-center justify-center">
+              Tek
+            </div>
+</div>
+</div>
+<div class="p-3 flex flex-col flex-1 justify-between gap-2">
+<div>
+<div class="flex items-center justify-between gap-1">
+<h3 class="font-headline-sm text-[15px] font-bold text-primary truncate">Cyberpunk: Edgerunners</h3>
+</div>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">Mert B. • Bireysel Gece Seansı</p>
+</div>
+<button class="w-full h-8 rounded-full bg-surface-container-high hover:bg-surface-variant text-secondary-fixed font-label-sm text-label-sm font-bold flex items-center justify-center gap-1 active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[15px]">person_add</span>
+<span>İsteğe Katıl</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Segmented Navigation Tabs -->
+<div class="px-margin pt-space-sm pb-space-xs">
+<div class="flex items-center bg-surface-container-lowest p-1 rounded-full">
+<button class="flex-1 py-2 rounded-full bg-surface-container-high text-primary font-label-md text-label-md font-semibold flex items-center justify-center gap-1.5 shadow-sm transition-all" id="tab-friends">
+<span>Arkadaşlar</span>
+<span class="px-1.5 py-0.2 rounded-full bg-primary-container text-surface-container-lowest text-[10px] font-bold">8</span>
+</button>
+<button class="flex-1 py-2 rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium flex items-center justify-center gap-1 transition-all" id="tab-history">
+<span>Geçmiş</span>
+</button>
+<button class="flex-1 py-2 rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium flex items-center justify-center gap-1 transition-all" id="tab-lists">
+<span>Listeler</span>
+</button>
+</div>
+</div>
+<!-- Search & Friends Filter Strip -->
+<div class="px-margin pt-space-xs pb-space-xs flex flex-col gap-space-xs">
+<!-- Search Bar -->
+<div class="relative flex items-center">
+<span class="material-symbols-outlined absolute left-3.5 text-on-surface-variant text-[20px] pointer-events-none">search</span>
+<input class="w-full h-11 pl-11 pr-10 rounded-full bg-surface-container-low text-on-surface font-body-md text-body-md placeholder:text-outline focus:outline-none focus:bg-surface-container transition-all" placeholder="Arkadaşlarında veya odalarda ara..." type="text"/>
+<button aria-label="Filtrele" class="absolute right-3 text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+</button>
+</div>
+<!-- Filter Pills -->
+<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+<button class="px-3 py-1.5 rounded-full bg-primary-container/20 text-primary-fixed font-label-sm text-label-sm font-bold flex-shrink-0 flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-fixed"></span>
+        Tümü (124)
+      </button>
+<button class="px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-semibold flex-shrink-0 flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_6px_rgba(98,249,238,0.8)]"></span>
+        Çevrim İçi (8)
+      </button>
+<button class="px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-semibold flex-shrink-0">
+        Birlikte İzlediklerim
+      </button>
+<button class="px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-semibold flex-shrink-0">
+        Ortak Gruplar
+      </button>
+</div>
+</div>
+<!-- Friends List Stack -->
+<div class="px-margin pt-space-xs pb-space-lg flex flex-col gap-space-xs">
+<!-- Friend Item 1: Selin D. (Online) -->
+<div class="p-space-sm rounded-xl bg-surface-container-low flex items-center justify-between gap-3 shadow-md hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<!-- Avatar with Active Speaker Glow -->
+<div class="relative flex-shrink-0">
+<div class="w-12 h-12 rounded-full overflow-hidden shadow-[0_0_10px_rgba(98,249,238,0.3)]">
+<img class="w-full h-full object-cover" data-alt="Portrait of Selin with modern bob hairstyle illuminated by soft neon cyan and violet studio lighting against dark backdrop" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAlCKvc9M8CNj7aaFfrHkrICWFfbJ8M9yMzk6wOOaFWcoDmehC3tZii2ignmha6ldyLpLlz9OM5HWMk4i8dedxdaYkgaJjX9g9_vojeE2xuWzNWnT4UIwtUEO3292UJG3VvTf13NZAtlhkSldGbIXoVR9hMekOQpIyNA6jBB8pkOWNQxX3TK43jqiWxuzHlvztmgRAO9gpJFd4bRnBt4hL_LFeAKMLk9_SkVkYxmtULzvnPTMuAYp3kwQ"/>
+</div>
+<span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-primary-container shadow-[0_0_8px_rgba(98,249,238,0.9)]"></span>
+</div>
+<div class="min-w-0 flex-1">
+<div class="flex items-center gap-1.5">
+<h4 class="font-headline-sm text-[15px] font-bold text-primary truncate">Selin D.</h4>
+<span class="material-symbols-outlined text-[14px] text-primary-container" title="Birlikte 12 Film İzlediniz">loyalty</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1 truncate">
+<span class="text-primary-fixed font-medium">Çevrim İçi</span>
+<span>•</span>
+<span class="truncate">Son: "Interstellar"</span>
+</p>
+</div>
+</div>
+<!-- Actions -->
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="h-9 px-3 rounded-full bg-secondary-container/30 hover:bg-secondary-container/50 text-secondary font-label-sm text-label-sm font-bold flex items-center gap-1 transition-colors active:scale-95" title="Partiye Davet Et">
+<span class="material-symbols-outlined text-[16px]">movie_filter</span>
+<span>Davet</span>
+</button>
+<button aria-label="Sohbet" class="w-9 h-9 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:text-primary transition-colors active:scale-95">
+<span class="material-symbols-outlined text-[18px]">chat_bubble</span>
+</button>
+</div>
+</div>
+<!-- Friend Item 2: Kaan V. (Idle) -->
+<div class="p-space-sm rounded-xl bg-surface-container-low flex items-center justify-between gap-3 shadow-md hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<div class="relative flex-shrink-0">
+<div class="w-12 h-12 rounded-full overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Portrait of young man Kaan with headphone around neck, dark moody tech room cinematic lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuABv3HsfH9TrjuCgNlWBGdrZwyVc5yM2Kh9sIfID3s9g_gTYhv0nxVR-IB0IdW_wwYgK_R6xkbJz9kZyVE00ed68G5iQ5FnLJMPwrab86zTZJBqZWYsBx6htRDWDUkthm7pRDixQibGC9u-1hNYwxybVF4BsgrFqCtywNuwIgQnnZI5zdMXQwSCC2KEBYbGYYtYEqjDPvA3DyYWcYaQEZCw0WoGXV9JwhZAkUecPOAHOYH3DnUlxXpfVw"/>
+</div>
+<span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-tertiary-fixed shadow-[0_0_6px_rgba(252,227,99,0.8)]"></span>
+</div>
+<div class="min-w-0 flex-1">
+<div class="flex items-center gap-1.5">
+<h4 class="font-headline-sm text-[15px] font-bold text-primary truncate">Kaan V.</h4>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1 truncate">
+<span class="text-tertiary-fixed font-medium">Boşta (15 dk)</span>
+<span>•</span>
+<span class="truncate">Son: "The Batman"</span>
+</p>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="h-9 px-3 rounded-full bg-surface-container-high hover:bg-surface-variant text-on-surface font-label-sm text-label-sm font-semibold flex items-center gap-1 transition-colors active:scale-95">
+<span class="material-symbols-outlined text-[16px]">send</span>
+<span>Davet Et</span>
+</button>
+</div>
+</div>
+<!-- Friend Item 3: Ayşe K. (Watching YouTube Sync) -->
+<div class="p-space-sm rounded-xl bg-surface-container-low flex items-center justify-between gap-3 shadow-md hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<div class="relative flex-shrink-0">
+<div class="w-12 h-12 rounded-full overflow-hidden shadow-[0_0_12px_rgba(138,43,226,0.35)]">
+<img class="w-full h-full object-cover" data-alt="Portrait of Ayşe smiling with warm cinema projector flares and violet ambient reflections in the background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB_szWWGAzmM2MAsoMOjud4J5Q_jb-wzmKwzFNZHv4u8TOHi4wT6Tr928jc3L2W_5RPpQEhNeW0ZMSTznuaUt4DONVc571fQ4Q84dhhmULgC-N_iQyn5RMKl2SuxTLJyEuiO5JYL5YTZopuwFMho5gTyGRBBtn3vxktb4JoDAqrX3Te8Z7k94CmRdXdg95DTbTSVv5ozszCWO-pdcw3neCWbt1FG2W-ny-s-z7YuKla2s-ABho0hHOvVg"/>
+</div>
+<span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-primary-container shadow-[0_0_8px_rgba(98,249,238,0.9)]"></span>
+</div>
+<div class="min-w-0 flex-1">
+<div class="flex items-center gap-1.5">
+<h4 class="font-headline-sm text-[15px] font-bold text-primary truncate">Ayşe K.</h4>
+<span class="px-1.5 py-0.2 rounded bg-error/20 text-error font-label-sm text-[10px] font-bold">YT Sync</span>
+</div>
+<p class="font-body-sm text-body-sm text-secondary-fixed flex items-center gap-1 truncate">
+<span class="material-symbols-outlined text-[14px]">smart_display</span>
+<span class="truncate">Sinema Analizleri Canlı Yayını</span>
+</p>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="h-9 px-3 rounded-full bg-gradient-to-r from-primary-fixed-dim to-primary-container text-surface-container-lowest font-label-sm text-label-sm font-bold flex items-center gap-1 shadow-sm active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+<span>Katıl</span>
+</button>
+</div>
+</div>
+<!-- Friend Item 4: Can P. (Offline) -->
+<div class="p-space-sm rounded-xl bg-surface-container-low/60 flex items-center justify-between gap-3 shadow-sm opacity-80 hover:opacity-100 transition-opacity">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<div class="relative flex-shrink-0">
+<div class="w-12 h-12 rounded-full overflow-hidden grayscale">
+<img class="w-full h-full object-cover" data-alt="Monochrome cinematic portrait of Can with dramatic side rim lighting in moody studio setting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBz65osH7sl92wYaoHrNDPKyCKXtwnN7WbOQqHnlDMEYjbn7vwYycKcyrPrmu8QUNR-1Pbri2jgt07_OgSl3rLf6x0N0n24nMaKtjYaBSfADse8hwTbJFZnwZv6Kuc-U8eKjT_ZVZtF5UZp34NnbKatV2-zt0HpVxWoZpHIX02Dhy87CqR912oS_BL54LeuCTPk5TLYcNgsDrUu7YljLOuUWwMcsSKWgN-XFU__EcaAMeOL9Su_Kwxb4Q"/>
+</div>
+<span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-surface-variant"></span>
+</div>
+<div class="min-w-0 flex-1">
+<div class="flex items-center gap-1.5">
+<h4 class="font-headline-sm text-[15px] font-bold text-on-surface truncate">Can P.</h4>
+</div>
+<p class="font-body-sm text-body-sm text-outline flex items-center gap-1 truncate">
+<span>Çevrim Dışı (2s önce)</span>
+</p>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="h-9 px-3 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-medium flex items-center gap-1 transition-colors">
+<span>Profil</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Micro Interaction Toast / Party Fast Access Pill -->
+<div class="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-sm pointer-events-none">
+<div class="bg-surface-container-high/90 backdrop-blur-xl p-2.5 rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.7)] flex items-center justify-between pointer-events-auto">
+<div class="flex items-center gap-2 pl-2 min-w-0">
+<div class="w-7 h-7 rounded-full bg-primary-container text-surface-container-lowest flex items-center justify-center font-bold text-[12px]">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface truncate">Arkadaşlarınla senkronize olmaya hazır mısın?</span>
+</div>
+<button class="h-8 px-3 rounded-full bg-primary-fixed text-surface-container-lowest font-label-sm text-label-sm font-bold flex-shrink-0 shadow-sm active:scale-95 transition-transform">
+        Oda Aç
+      </button>
+</div>
+</div>
+</div>
+<script>
+  // Simple client-side micro-interactions for tab switching and active states
+  (function() {
+    const tabs = [
+      { id: 'tab-friends', active: true },
+      { id: 'tab-history', active: false },
+      { id: 'tab-lists', active: false }
+    ];
+
+    tabs.forEach(t => {
+      const btn = document.getElementById(t.id);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          tabs.forEach(item => {
+            const el = document.getElementById(item.id);
+            if (el) {
+              if (item.id === t.id) {
+                el.className = 'flex-1 py-2 rounded-full bg-surface-container-high text-primary font-label-md text-label-md font-semibold flex items-center justify-center gap-1.5 shadow-sm transition-all';
+              } else {
+                el.className = 'flex-1 py-2 rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium flex items-center justify-center gap-1 transition-all';
+              }
+            }
+          });
+        });
+      }
+    });
+
+    // Make sure Bottom Nav 'Profil' tab has active state
+    try {
+      const navLinks = document.querySelectorAll('nav a');
+      navLinks.forEach(link => {
+        const path = link.getAttribute('data-path');
+        if (path === 'profil') {
+          link.classList.remove('text-on-surface-variant');
+          link.classList.add('text-primary-container', 'font-semibold');
+          const icon = link.querySelector('.material-symbols-outlined');
+          if (icon) {
+            icon.style.fontVariationSettings = "'FILL' 1";
+          }
+        }
+      });
+    } catch(e) {}
+  })();
+</script></main><nav class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface/85 backdrop-blur-xl shadow-[0_-1px_16px_rgba(0,0,0,0.5)]" data-active-classes="text-primary-container font-semibold drop-shadow-[0_0_10px_rgba(98,249,238,0.45)]"><div class="flex justify-around items-center h-16 px-space-xs"><a class="flex flex-col items-center justify-center min-w-[64px] h-12 text-on-surface-variant hover:text-on-surface transition-all gap-0.5" data-path="ana-sayfa" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-sm text-label-sm">Ana Sayfa</span></a><a class="flex flex-col items-center justify-center min-w-[64px] h-12 text-on-surface-variant hover:text-on-surface transition-all gap-0.5" data-path="ara" href="#"><span class="material-symbols-outlined text-[22px]">search</span><span class="font-label-sm text-label-sm">Ara</span></a><a class="flex flex-col items-center justify-center min-w-[64px] h-12 text-on-surface-variant hover:text-on-surface transition-all gap-0.5" data-path="odalarim" href="#"><span class="material-symbols-outlined text-[22px]">meeting_room</span><span class="font-label-sm text-label-sm">Odalarım</span></a><a class="flex flex-col items-center justify-center min-w-[64px] h-12 text-on-surface-variant hover:text-on-surface transition-all gap-0.5" data-path="profil" href="#"><span class="material-symbols-outlined text-[22px]">person</span><span class="font-label-sm text-label-sm">Profil</span></a></div></nav></body></html>

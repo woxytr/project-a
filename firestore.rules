@@ -1,0 +1,86 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // User profiles
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isOwner(userId) && isValidId(userId);
+      allow update: if isOwner(userId);
+      allow delete: if isOwner(userId);
+
+      // User session history subcollection
+      match /sessions/{sessionId} {
+        allow read: if isOwner(userId);
+        allow create, update, delete: if isOwner(userId) && isValidId(sessionId);
+      }
+    }
+
+    // Watch Party Rooms
+    match /rooms/{roomId} {
+      // Anyone can discover or join a room via PIN or ID
+      allow read: if true;
+      allow create: if isSignedIn() && isValidId(roomId) && request.resource.data.hostId == request.auth.uid;
+      allow update: if isSignedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        (
+          resource.data.get('isHostOnlyControl', false) == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewersCount', 'progressPercent', 'currentTimeSec', 'currentTime', 'timecode', 'isPlaying', 'mediaUrl', 'videoUrl', 'coverImage', 'tag', 'title', 'updatedAt', 'updatedBy'])
+        )
+      );
+      allow delete: if isSignedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        resource.data.hostId == 'anon-host'
+      );
+
+      // Real-time messages subcollection
+      match /messages/{messageId} {
+        allow read: if true;
+        allow create: if isSignedIn() && isValidId(messageId) && request.resource.data.userId == request.auth.uid;
+        allow update, delete: if isSignedIn() && (
+          resource.data.userId == request.auth.uid ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+        );
+      }
+
+      // Real-time active participants presence subcollection
+      match /participants/{participantId} {
+        allow read: if true;
+        allow create, update: if isSignedIn() && isValidId(participantId) && participantId == request.auth.uid;
+        allow delete: if isSignedIn() && (
+          participantId == request.auth.uid ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+        );
+      }
+
+      // Shared playlist queue subcollection
+      match /queue/{itemId} {
+        allow read: if true;
+        allow create: if isSignedIn() && isValidId(itemId) && request.resource.data.addedByUserId == request.auth.uid;
+        allow update, delete: if isSignedIn() && (
+          resource.data.addedByUserId == request.auth.uid ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+        );
+      }
+    }
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with cinephile stats, preferences, and authentication details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique user ID (auth UID)" },
+        "displayName": { "type": "string", "description": "Full name or screen name" },
+        "username": { "type": "string", "description": "Unique @username handle" },
+        "email": { "type": "string", "format": "email", "description": "User email address" },
+        "photoURL": { "type": "string", "description": "Avatar photo URL" },
+        "bio": { "type": "string", "description": "User status bio" },
+        "isPro": { "type": "boolean", "description": "Whether user has PRO subscription" },
+        "roleBadge": { "type": "string", "description": "Cinephile tier badge (e.g. VIP Sinefil)" },
+        "location": { "type": "string", "description": "Location string" },
+        "totalHoursWatched": { "type": "string", "description": "Total watched hours formatted (e.g. 342s)" },
+        "roomsManaged": { "type": "number", "description": "Number of hosted rooms" },
+        "friendsCount": { "type": "number", "description": "Total friend count" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["id", "displayName", "email"]
+    },
+    "WatchRoom": {
+      "title": "WatchRoom",
+      "description": "Synchronized live watch party room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique room ID" },
+        "title": { "type": "string", "description": "Movie or show title" },
+        "subtitle": { "type": "string", "description": "Secondary details (director, timing, episode)" },
+        "tag": { "type": "string", "description": "Source sync tag (e.g. Netflix Sync, IMAX Remaster)" },
+        "hostId": { "type": "string", "description": "Host user UID" },
+        "hostName": { "type": "string", "description": "Display name of host" },
+        "hostAvatar": { "type": "string", "description": "Host avatar URL" },
+        "hostInitials": { "type": "string", "description": "Initials badge" },
+        "isVerified": { "type": "boolean", "description": "Whether host is verified" },
+        "coverImage": { "type": "string", "description": "Cover / banner backdrop URL" },
+        "viewersCount": { "type": "number", "description": "Active viewer count" },
+        "timecode": { "type": "string", "description": "Current playback timecode (e.g. 01:12:40)" },
+        "currentTimeSec": { "type": "number", "description": "Playback time in seconds" },
+        "duration": { "type": "string", "description": "Total duration timecode" },
+        "totalDurationSec": { "type": "number", "description": "Total duration in seconds" },
+        "progressPercent": { "type": "number", "description": "Playback progress percentage" },
+        "category": { "type": "string", "description": "Genre / category" },
+        "pin": { "type": "string", "description": "6-character room access PIN" },
+        "isPrivate": { "type": "boolean", "description": "Private PIN/link only room vs public" },
+        "isVoiceEnabled": { "type": "boolean", "description": "Whether voice chat room is active" },
+        "isHostOnlyControl": { "type": "boolean", "description": "Whether only host can seek/pause" },
+        "isPlaying": { "type": "boolean", "description": "Whether playback is active" },
+        "videoUrl": { "type": "string", "description": "Synchronized source video URL" },
+        "mediaUrl": { "type": "string", "description": "Source media link or stream URL" },
+        "currentTime": { "type": "number", "description": "Synchronized playback time in seconds" },
+        "updatedBy": { "type": "string", "description": "UID of user who last updated playback" },
+        "isLive": { "type": "boolean", "description": "Whether party is active" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Room creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last updated timestamp" }
+      },
+      "required": ["id", "title", "hostId", "pin"]
+    },
+    "RoomParticipant": {
+      "title": "RoomParticipant",
+      "description": "Real-time participant presence document inside a watch party room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Participant user ID" },
+        "name": { "type": "string", "description": "Display name" },
+        "avatar": { "type": "string", "description": "Avatar URL" },
+        "isHost": { "type": "boolean", "description": "Whether this participant is the room host" },
+        "isSpeaking": { "type": "boolean", "description": "Microphone active state" },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "Join timestamp" },
+        "lastSeenAt": { "type": "string", "format": "date-time", "description": "Heartbeat timestamp" }
+      },
+      "required": ["id", "name"]
+    },
+    "QueueItem": {
+      "title": "QueueItem",
+      "description": "Video item queued in a watch party room playlist.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Queue item ID" },
+        "roomId": { "type": "string", "description": "Associated room ID" },
+        "title": { "type": "string", "description": "Video title" },
+        "videoUrl": { "type": "string", "description": "Canonical video URL" },
+        "thumbnailUrl": { "type": "string", "description": "Thumbnail image URL" },
+        "providerLabel": { "type": "string", "description": "Embed provider label" },
+        "duration": { "type": "string", "description": "Optional duration string" },
+        "addedBy": { "type": "string", "description": "Display name of user who queued the video" },
+        "addedByUserId": { "type": "string", "description": "UID of user who queued the video" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Queue creation timestamp" }
+      },
+      "required": ["id", "roomId", "videoUrl", "addedByUserId"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time chat and reaction message in a watch party room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique message ID" },
+        "roomId": { "type": "string", "description": "Associated watch party room ID" },
+        "userId": { "type": "string", "description": "Author user UID" },
+        "userName": { "type": "string", "description": "Author display name" },
+        "userRole": { "type": "string", "description": "Role in room: HOST, Üye, Top Speaker" },
+        "timecode": { "type": "string", "description": "Film playback timecode when sent" },
+        "text": { "type": "string", "description": "Message text" },
+        "isSystem": { "type": "boolean", "description": "Whether system event notification" },
+        "isPinned": { "type": "boolean", "description": "Whether pinned by host" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["id", "roomId", "userId", "text"]
+    },
+    "SessionArchive": {
+      "title": "SessionArchive",
+      "description": "Historical record and analytics of a completed watch party session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique session ID" },
+        "userId": { "type": "string", "description": "Owner / participant user UID" },
+        "title": { "type": "string", "description": "Movie or series title" },
+        "directorAndGenre": { "type": "string", "description": "Director and genre metadata" },
+        "durationText": { "type": "string", "description": "Duration text (e.g. 2s 44dk Tamamlandı)" },
+        "dateText": { "type": "string", "description": "Date label (e.g. Oturum Arşivi • 14 Ekim)" },
+        "completionPercent": { "type": "number", "description": "Completion percentage" },
+        "coverImage": { "type": "string", "description": "Poster cover image" },
+        "isHostManaged": { "type": "boolean", "description": "Whether user was the host" },
+        "syncSource": { "type": "string", "description": "Source platform (e.g. Netflix Sync)" },
+        "badgeFormat": { "type": "string", "description": "Format tag (e.g. 4K HDR)" },
+        "durationMinutes": { "type": "number", "description": "Total watched minutes" },
+        "participantsCount": { "type": "number", "description": "Total participant count" },
+        "syncScorePercent": { "type": "number", "description": "Synchronization success score" },
+        "avgLatency": { "type": "string", "description": "Average latency" },
+        "totalInteractions": { "type": "number", "description": "Total interactions" },
+        "messagesCount": { "type": "number", "description": "Total messages" },
+        "reactionsCount": { "type": "number", "description": "Total reactions" },
+        "peakTimecode": { "type": "string", "description": "Peak moment timecode" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Archive timestamp" }
+      },
+      "required": ["id", "userId", "title"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profile documents keyed by Firebase Auth UID."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/WatchRoom" },
+      "description": "Active or completed watch party rooms."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time room chat messages and event stream."
+    },
+    "/rooms/{roomId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/RoomParticipant" },
+      "description": "Active participants present in the watch party room."
+    },
+    "/rooms/{roomId}/queue/{itemId}": {
+      "schema": { "$ref": "#/entities/QueueItem" },
+      "description": "Shared playlist queue items for the watch party room."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/SessionArchive" },
+      "description": "User watch party history and analytics sessions."
+    }
+  }
+}
