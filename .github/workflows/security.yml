@@ -1,0 +1,68 @@
+name: Security & Secret Scan
+
+on:
+  push:
+    branches: [main, watchwith-guncelleme]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-and-file-guard:
+    name: Secret Scan & Sensitive File Guard
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Block tracked sensitive files (.env.local, private keys, service accounts)
+        run: |
+          FORBIDDEN=$(git ls-files | grep -E '(^\.env($|\.(local|production|development))|\.pem$|\.key$|service[-_]?account.*\.json$|^\.vercel/)' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "::error::Hassas dosya Git deposuna eklenmis:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          echo "Hassas dosya kontrolu temiz."
+
+      - name: Scan for leaked secrets with TruffleHog
+        uses: trufflesecurity/trufflehog@main
+        with:
+          extra_args: --only-verified
+
+      - name: Verify Firestore rules are not wide open
+        run: |
+          if [ ! -f firestore.rules ]; then
+            echo "::error::firestore.rules bulunamadi!"
+            exit 1
+          fi
+          if grep -Eq 'allow\s+read,\s*write:\s*if\s+true' firestore.rules; then
+            echo "::error::firestore.rules icinde tehlikeli 'allow read, write: if true' kurali tespit edildi!"
+            exit 1
+          fi
+          echo "firestore.rules guvenlik kontrolu gecti."
+
+  dependency-audit:
+    name: NPM Dependency Security Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Run npm audit (high & critical)
+        run: npm audit --audit-level=high
