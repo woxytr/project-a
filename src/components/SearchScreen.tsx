@@ -13,16 +13,16 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   onOpenCreateModal,
   onShowToast
 }) => {
-  const { liveRooms, featuredHeroRoom, deletedRoomIds } = useFirebase();
+  const { liveRooms, featuredHeroRoom, deletedRoomIds, isUserRoomHost } = useFirebase();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPlatform, setSelectedPlatform] = useState('Tümü');
 
-  const platforms = ['Tümü', 'YouTube 4K', 'YouTube Embed', 'YouTube Sync', 'Ses Açık'];
+  const platforms = ['Tümü', 'YouTube 4K', 'YouTube Embed', 'YouTube Sync'];
 
   const allRooms = [
     ...(deletedRoomIds.includes(featuredHeroRoom.id) ? [] : [featuredHeroRoom]),
     ...liveRooms
-  ].filter((r) => !deletedRoomIds.includes(r.id));
+  ].filter((r) => !deletedRoomIds.includes(r.id) && (!r.isPrivate || isUserRoomHost(r)));
 
   const filtered = allRooms.filter((room) => {
     const matchesSearch =
@@ -39,7 +39,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   });
 
   return (
-    <div className="flex flex-col w-full px-4 pb-28 pt-2 gap-5 max-w-2xl mx-auto selection:bg-[#62f9ee] selection:text-[#00716b]">
+    <div className="flex flex-col w-full px-4 pb-28 pt-2 gap-5 max-w-5xl mx-auto selection:bg-[#62f9ee] selection:text-[#00716b]">
       {/* Search Bar */}
       <div className="relative flex items-center pt-1">
         <span className="material-symbols-outlined absolute left-3.5 text-[#bacac7] text-[20px]">
@@ -129,7 +129,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
             </button>
           </div>
         ) : (
-          filtered.map((room) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {filtered.map((room) => (
             <div
               key={room.id}
               className="flex items-center justify-between p-3 rounded-2xl bg-[#1a1b20] border border-[#343439]/40 hover:border-[#62f9ee]/40 transition-all gap-3"
@@ -173,7 +174,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
                 Katıl
               </button>
             </div>
-          ))
+          ))}
+          </div>
         )}
       </div>
     </div>

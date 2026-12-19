@@ -18,7 +18,7 @@ import { AuthModal } from './components/AuthModal';
 import { useFirebase } from './context/FirebaseContext';
 
 export default function App() {
-  const { createRoomInFirestore, liveRooms, featuredHeroRoom } = useFirebase();
+  const { createRoomInFirestore, liveRooms, featuredHeroRoom, recordRoomVisit } = useFirebase();
   const [currentScreen, setCurrentScreen] = useState<ScreenView>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -38,6 +38,23 @@ export default function App() {
   });
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    const handleOffline = () => setIsOffline(true);
+    const handleOnline = () => {
+      setIsOffline(false);
+      showToast('İnternet bağlantısı geri geldi, senkronizasyon devam ediyor.');
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!pendingInvitePin) return;
@@ -61,6 +78,7 @@ export default function App() {
   };
 
   const handleJoinRoom = (roomId: string) => {
+    void recordRoomVisit(roomId);
     setCurrentScreen({ type: 'live-room', roomId });
   };
 
@@ -82,6 +100,7 @@ export default function App() {
       mediaUrl: roomConfig.mediaUrl
     });
     showToast(`"${partyTitle}" odası oluşturuldu ve video senkronize edildi! 🚀`);
+    void recordRoomVisit(roomId);
     setCurrentScreen({ type: 'live-room', roomId });
   };
 
@@ -91,8 +110,16 @@ export default function App() {
       <Header
         currentScreen={currentScreen}
         onNavigate={setCurrentScreen}
-        onOpenNotifications={() => showToast('2 yeni bildiriminiz var (Cemre G. izleme isteği)')}
+        onOpenNotifications={() => showToast('Şu an yeni bildiriminiz yok.')}
       />
+
+      {/* Offline Network Warning Banner */}
+      {isOffline && (
+        <div className="fixed top-16 inset-x-0 z-50 bg-amber-500/95 text-[#121317] text-xs font-bold py-1.5 px-4 text-center flex items-center justify-center gap-2 shadow-md">
+          <span className="material-symbols-outlined text-[16px]">wifi_off</span>
+          <span>İnternet bağlantısı kesildi — canlı senkronizasyon geçici olarak durakladı.</span>
+        </div>
+      )}
 
       {/* Main Content Viewport */}
       <main className="flex-1 flex flex-col w-full relative">

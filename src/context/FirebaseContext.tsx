@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
@@ -18,6 +18,7 @@ import {
   signInWithGoogle,
   signInWithEmail,
   signUpWithEmail,
+  signInAsGuest,
   logoutUser,
   testConnection,
   handleFirestoreError,
@@ -39,6 +40,8 @@ const DELETED_ROOMS_STORAGE_KEY = 'watchwith_deleted_rooms_v1';
 const GUEST_CLIENT_ID_STORAGE_KEY = 'watchwith_guest_client_id_v1';
 const HOSTED_ROOMS_STORAGE_KEY = 'watchwith_hosted_room_ids_v1';
 const ROOM_QUEUE_STORAGE_KEY = 'watchwith_room_queue_v1';
+const FAVORITE_ROOMS_STORAGE_KEY = 'watchwith_favorite_rooms_v1';
+const RECENT_ROOMS_STORAGE_KEY = 'watchwith_recent_rooms_v1';
 const DEFAULT_ANIM_MIGRATION_KEY = 'watchwith_anim_default_v1';
 
 let pendingOneTimeAnimReset = false;
@@ -174,6 +177,25 @@ function writeRoomOverridesToStorage(overrides: Record<string, RoomOverride>) {
   }
 }
 
+function readStringListFromStorage(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStringListToStorage(key: string, ids: string[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function readDeletedRoomIdsFromStorage(): string[] {
   try {
     const raw = localStorage.getItem(DELETED_ROOMS_STORAGE_KEY);
@@ -257,11 +279,90 @@ function buildMergedRooms(
   return { hero, rooms: Array.from(roomMap.values()) };
 }
 
+function getInitials(name: string): string {
+  const parts = name
+    .replace(/#/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'WW';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[1][0] || ''}`.toUpperCase();
+}
+
+function buildGuestProfile(uid: string): typeof CURRENT_USER {
+  const cleanUid = uid.replace(/^guest-/, '');
+  const shortId = (cleanUid.slice(0, 4) || 'USER').toUpperCase();
+  return {
+    id: uid,
+    name: `Misafir #${shortId}`,
+    username: `@misafir_${shortId.toLowerCase()}`,
+    location: 'Türkiye',
+    roleBadge: 'Misafir',
+    isPro: false,
+    avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uid)}`,
+    bio: 'WatchWith ile canlı izliyor',
+    stats: {
+      totalHoursWatched: '0s',
+      roomsManaged: 0,
+      friendsCount: 0,
+      syncedMoviesCount: 0,
+      favoriteGenre: 'YouTube'
+    }
+  };
+}
+
+function buildRegisteredProfile(
+  firebaseUser: User,
+  data?: Record<string, any>
+): typeof CURRENT_USER {
+  const displayName =
+    (typeof data?.displayName === 'string' && data.displayName.trim()) ||
+    firebaseUser.displayName ||
+    'WatchWith Üyesi';
+  const defaultHandle = `@${displayName
+    .toLowerCase()
+    .replace(/[^a-z0-9ğüşöçı]/gi, '')
+    .slice(0, 20) || 'sinefil'}`;
+  const username =
+    (typeof data?.username === 'string' && data.username.trim()) || defaultHandle;
+  const avatar =
+    (typeof data?.photoURL === 'string' && data.photoURL.trim()) ||
+    firebaseUser.photoURL ||
+    `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(firebaseUser.uid)}`;
+  const bio =
+    (typeof data?.bio === 'string' && data.bio.trim()) ||
+    '🍿 WatchWith ile senkronize video izliyor';
+
+  return {
+    id: firebaseUser.uid,
+    name: displayName,
+    username: username.startsWith('@') ? username : `@${username}`,
+    location: (typeof data?.location === 'string' && data.location) || 'Türkiye',
+    roleBadge: (typeof data?.roleBadge === 'string' && data.roleBadge) || 'Sinefil',
+    isPro: Boolean(data?.isPro),
+    avatar,
+    bio,
+    stats: {
+      totalHoursWatched:
+        (typeof data?.totalHoursWatched === 'string' && data.totalHoursWatched) || '0s',
+      roomsManaged: typeof data?.roomsManaged === 'number' ? data.roomsManaged : 0,
+      friendsCount: typeof data?.friendsCount === 'number' ? data.friendsCount : 0,
+      syncedMoviesCount:
+        typeof data?.syncedMoviesCount === 'number' ? data.syncedMoviesCount : 0,
+      favoriteGenre:
+        (typeof data?.favoriteGenre === 'string' && data.favoriteGenre) || 'YouTube'
+    }
+  };
+}
+
 interface FirebaseContextType {
   user: User | null;
   currentUserId: string;
+  isGuest: boolean;
+  isAuthenticated: boolean;
   isAuthReady: boolean;
-  login: () => Promise<void>;
+  login: () => Promise<User | null>;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
   registerWithEmail: (email: string, pass: string, displayName: string, username?: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -290,6 +391,7 @@ interface FirebaseContextType {
     roomId: string,
     message: { text: string; timecode: string; userRole?: string }
   ) => Promise<void>;
+  sendReactionInFirestore: (roomId: string, emoji: string) => Promise<void>;
   joinRoomPresenceInFirestore: (
     roomId: string,
     isHost: boolean,
@@ -303,6 +405,10 @@ interface FirebaseContextType {
   removeFromRoomQueueInFirestore: (roomId: string, itemId: string) => Promise<void>;
   deleteRoomFromFirestore: (roomId: string) => Promise<void>;
   deletedRoomIds: string[];
+  favoriteRoomIds: string[];
+  toggleFavoriteRoom: (roomId: string) => Promise<boolean>;
+  recentRoomIds: string[];
+  recordRoomVisit: (roomId: string) => Promise<void>;
   liveRooms: WatchRoom[];
   featuredHeroRoom: WatchRoom;
   isAuthModalOpen: boolean;
@@ -322,23 +428,34 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     readHostedRoomIdsFromStorage()
   );
   const [isAuthReady, setIsAuthReady] = useState(false);
-  const [userProfile, setUserProfile] = useState<typeof CURRENT_USER>(CURRENT_USER);
+  const [userProfile, setUserProfile] = useState<typeof CURRENT_USER>(() =>
+    buildGuestProfile(getOrCreateGuestClientId())
+  );
   const [deletedRoomIds, setDeletedRoomIds] = useState<string[]>(() =>
     readDeletedRoomIdsFromStorage()
+  );
+  const [favoriteRoomIds, setFavoriteRoomIds] = useState<string[]>(() =>
+    readStringListFromStorage(FAVORITE_ROOMS_STORAGE_KEY)
+  );
+  const [recentRoomIds, setRecentRoomIds] = useState<string[]>(() =>
+    readStringListFromStorage(RECENT_ROOMS_STORAGE_KEY)
   );
   const [liveRooms, setLiveRooms] = useState<WatchRoom[]>(initialMerged.rooms);
   const [featuredHeroRoom, setFeaturedHeroRoom] = useState<WatchRoom>(initialMerged.hero);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
+  const isRegisteringRef = useRef(false);
 
   const currentUserId = user ? user.uid : guestClientId;
+  const isGuest = !user || user.isAnonymous;
+  const isAuthenticated = Boolean(user && !user.isAnonymous);
 
   const isUserRoomHost = useCallback(
     (room?: Partial<WatchRoom> | null) => {
       if (!room) return false;
-      if (room.id && hostedRoomIds.includes(room.id)) return true;
       if (room.hostId) return room.hostId === currentUserId;
-      return !room.id?.startsWith('room-');
+      if (room.id && hostedRoomIds.includes(room.id)) return true;
+      return false;
     },
     [currentUserId, hostedRoomIds]
   );
@@ -348,13 +465,34 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     testConnection();
   }, []);
 
-  // Listen to Auth State
+  // Listen to Auth State (and automatically sign in anonymously for real-time guest sync)
   useEffect(() => {
+    let anonymousRetryBlocked = false;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        if (!anonymousRetryBlocked) {
+          anonymousRetryBlocked = true;
+          const guestUser = await signInAsGuest();
+          if (guestUser) {
+            return;
+          }
+        }
+        // Fallback when Anonymous Auth is disabled or client is offline
+        setUser(null);
+        setUserProfile(buildGuestProfile(guestClientId));
+        setIsAuthReady(true);
+        return;
+      }
+
+      // Reset retry guard once we have a valid user so subsequent logouts re-enter guest mode
+      anonymousRetryBlocked = false;
       setUser(firebaseUser);
       setIsAuthReady(true);
 
-      if (firebaseUser) {
+      if (!firebaseUser.isAnonymous) {
+        if (isRegisteringRef.current) {
+          return;
+        }
         const userRef = doc(db, 'users', firebaseUser.uid);
         try {
           const snapshot = await getDoc(userRef);
@@ -371,46 +509,62 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               setDeletedRoomIds(combined);
               setLiveRooms((prev) => prev.filter((r) => !combined.includes(r.id)));
             }
-            setUserProfile((prev) => ({
-              ...prev,
-              name: data.displayName || firebaseUser.displayName || prev.name,
-              avatar: data.photoURL || firebaseUser.photoURL || prev.avatar,
-              bio: data.bio || prev.bio,
-              username: data.username || prev.username
-            }));
+            if (Array.isArray(data.favoriteRoomIds)) {
+              const remoteFavs = data.favoriteRoomIds.filter(
+                (id: unknown): id is string => typeof id === 'string'
+              );
+              const mergedFavs = Array.from(
+                new Set([...readStringListFromStorage(FAVORITE_ROOMS_STORAGE_KEY), ...remoteFavs])
+              );
+              writeStringListToStorage(FAVORITE_ROOMS_STORAGE_KEY, mergedFavs);
+              setFavoriteRoomIds(mergedFavs);
+            }
+            if (Array.isArray(data.recentRoomIds)) {
+              const remoteRecent = data.recentRoomIds.filter(
+                (id: unknown): id is string => typeof id === 'string'
+              );
+              const mergedRecent = Array.from(
+                new Set([...readStringListFromStorage(RECENT_ROOMS_STORAGE_KEY), ...remoteRecent])
+              ).slice(0, 20);
+              writeStringListToStorage(RECENT_ROOMS_STORAGE_KEY, mergedRecent);
+              setRecentRoomIds(mergedRecent);
+            }
+            setUserProfile(buildRegisteredProfile(firebaseUser, data));
           } else {
-            await setDoc(userRef, {
-              id: firebaseUser.uid,
-              displayName: firebaseUser.displayName || CURRENT_USER.name,
-              email: firebaseUser.email || '',
-              photoURL: firebaseUser.photoURL || CURRENT_USER.avatar,
-              username: `@${(firebaseUser.displayName || 'cinephile').toLowerCase().replace(/\s+/g, '')}`,
-              bio: CURRENT_USER.bio,
-              isPro: true,
-              roleBadge: 'VIP Sinefil',
-              location: 'İstanbul, TR',
-              totalHoursWatched: '342s',
-              roomsManaged: 48,
-              friendsCount: 124,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp()
-            });
-            setUserProfile((prev) => ({
-              ...prev,
-              name: firebaseUser.displayName || prev.name,
-              avatar: firebaseUser.photoURL || prev.avatar
-            }));
+            const fallbackProfile = buildRegisteredProfile(firebaseUser);
+            await setDoc(
+              userRef,
+              {
+                id: firebaseUser.uid,
+                displayName: fallbackProfile.name,
+                email: firebaseUser.email || '',
+                photoURL: fallbackProfile.avatar,
+                username: fallbackProfile.username,
+                bio: fallbackProfile.bio,
+                isPro: false,
+                roleBadge: fallbackProfile.roleBadge,
+                location: fallbackProfile.location,
+                totalHoursWatched: '0s',
+                roomsManaged: 0,
+                friendsCount: 0,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+              },
+              { merge: true }
+            );
+            setUserProfile(fallbackProfile);
           }
         } catch (err) {
-          handleFirestoreError(err, OperationType.GET, `users/${firebaseUser.uid}`);
+          console.warn('Could not load/create user profile in Firestore:', err);
+          setUserProfile(buildRegisteredProfile(firebaseUser));
         }
       } else {
-        setUserProfile(CURRENT_USER);
+        setUserProfile(buildGuestProfile(firebaseUser.uid));
       }
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [guestClientId]);
 
   // Listen to live rooms from Firestore and merge with localStorage & defaults
   useEffect(() => {
@@ -517,7 +671,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const login = async () => {
-    await signInWithGoogle();
+    return await signInWithGoogle();
   };
 
   const loginWithEmail = async (email: string, pass: string) => {
@@ -530,40 +684,39 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     displayName: string,
     username?: string
   ) => {
-    const newUser = await signUpWithEmail(email, pass, displayName);
-    if (newUser) {
-      const userRef = doc(db, 'users', newUser.uid);
-      const handle = username
-        ? `@${username.replace(/^@/, '')}`
-        : `@${(displayName || 'cinephile').toLowerCase().replace(/\s+/g, '')}`;
-      const initialProfile = {
-        id: newUser.uid,
-        displayName: displayName || 'Yeni Sinefil',
-        email: newUser.email || email,
-        photoURL: newUser.photoURL || `https://api.dicebear.com/7.x/bottts/svg?seed=${newUser.uid}`,
-        username: handle,
-        bio: '🍿 WatchWith ile senkronize video izliyor',
-        isPro: false,
-        roleBadge: 'Sinefil',
-        location: 'İstanbul, TR',
-        totalHoursWatched: '0s',
-        roomsManaged: 0,
-        friendsCount: 0,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      };
-      try {
-        await setDoc(userRef, initialProfile);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `users/${newUser.uid}`);
+    isRegisteringRef.current = true;
+    try {
+      const newUser = await signUpWithEmail(email, pass, displayName);
+      if (newUser) {
+        const userRef = doc(db, 'users', newUser.uid);
+        const handle = username
+          ? `@${username.replace(/^@/, '')}`
+          : `@${(displayName || 'cinephile').toLowerCase().replace(/\s+/g, '')}`;
+        const initialProfile = {
+          id: newUser.uid,
+          displayName: displayName || 'Yeni Sinefil',
+          email: newUser.email || email,
+          photoURL: newUser.photoURL || `https://api.dicebear.com/7.x/bottts/svg?seed=${newUser.uid}`,
+          username: handle,
+          bio: '🍿 WatchWith ile senkronize video izliyor',
+          isPro: false,
+          roleBadge: 'Sinefil',
+          location: 'İstanbul, TR',
+          totalHoursWatched: '0s',
+          roomsManaged: 0,
+          friendsCount: 0,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        };
+        try {
+          await setDoc(userRef, initialProfile, { merge: true });
+        } catch (err) {
+          console.warn('Account created, but could not persist initial profile to Firestore:', err);
+        }
+        setUserProfile(buildRegisteredProfile(newUser, initialProfile));
       }
-      setUserProfile((prev) => ({
-        ...prev,
-        name: displayName || 'Yeni Sinefil',
-        avatar: initialProfile.photoURL,
-        username: handle,
-        bio: initialProfile.bio
-      }));
+    } finally {
+      isRegisteringRef.current = false;
     }
   };
 
@@ -582,7 +735,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const updateBio = async (newBio: string) => {
     setUserProfile((prev) => ({ ...prev, bio: newBio }));
-    if (user) {
+    if (user && !user.isAnonymous) {
       const userRef = doc(db, 'users', user.uid);
       try {
         await setDoc(userRef, { bio: newBio, updatedAt: serverTimestamp() }, { merge: true });
@@ -607,20 +760,24 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           .substring(2, 8)
           .toUpperCase();
 
+      const activeUser = user || auth.currentUser || (await signInAsGuest());
+      const effectiveHostId = activeUser ? activeUser.uid : currentUserId;
+      const effectiveProfile =
+        activeUser && activeUser.uid !== userProfile.id
+          ? activeUser.isAnonymous
+            ? buildGuestProfile(activeUser.uid)
+            : buildRegisteredProfile(activeUser)
+          : userProfile;
       const roomPayload = {
         id: roomId,
         title: roomData.title || 'Özel Watch Party',
-        subtitle: roomData.subtitle || `${userProfile.name} ile senkron izleme`,
+        subtitle: roomData.subtitle || `${effectiveProfile.name} ile senkron izleme`,
         tag: resolvedTag,
-        hostId: currentUserId,
-        hostName: userProfile.name,
-        hostAvatar: userProfile.avatar,
-        hostInitials: userProfile.name
-          .split(' ')
-          .map((n) => n[0])
-          .join('')
-          .slice(0, 2),
-        isVerified: true,
+        hostId: effectiveHostId,
+        hostName: effectiveProfile.name,
+        hostAvatar: effectiveProfile.avatar,
+        hostInitials: getInitials(effectiveProfile.name),
+        isVerified: Boolean(activeUser && !activeUser.isAnonymous),
         coverImage: resolvedCoverImage,
         viewersCount: 1,
         timecode: '00:00:00',
@@ -637,7 +794,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isPlaying: true,
         videoUrl: resolvedMediaUrl,
         mediaUrl: resolvedMediaUrl,
-        updatedBy: currentUserId,
+        updatedBy: effectiveHostId,
         isLive: true
       };
 
@@ -654,7 +811,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       setLiveRooms((prev) => [localRoom, ...prev.filter((r) => r.id !== roomId)]);
 
-      if (user) {
+      if (activeUser) {
         try {
           await setDoc(doc(db, 'rooms', roomId), {
             ...roomPayload,
@@ -667,7 +824,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       return roomId;
     },
-    [currentUserId, user, userProfile.avatar, userProfile.name]
+    [currentUserId, user, userProfile]
   );
 
   const updateRoomPlaybackInFirestore = useCallback(
@@ -891,28 +1048,48 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [currentUserId, user, userProfile.name]
   );
 
-  const sendChatMessageInFirestore = async (
-    roomId: string,
-    message: { text: string; timecode: string; userRole?: string }
-  ) => {
-    if (!user) return;
-    try {
-      const messagesCol = collection(db, 'rooms', roomId, 'messages');
-      await addDoc(messagesCol, {
-        roomId,
-        userId: user.uid,
-        userName: userProfile.name,
-        userRole: message.userRole || 'Üye',
-        timecode: message.timecode,
-        text: message.text,
-        isSystem: false,
-        isPinned: false,
-        createdAt: serverTimestamp()
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `rooms/${roomId}/messages`);
-    }
-  };
+  const sendChatMessageInFirestore = useCallback(
+    async (
+      roomId: string,
+      message: { text: string; timecode: string; userRole?: string }
+    ) => {
+      if (!user) return;
+      try {
+        const messagesCol = collection(db, 'rooms', roomId, 'messages');
+        await addDoc(messagesCol, {
+          roomId,
+          userId: user.uid,
+          userName: userProfile.name,
+          userRole: message.userRole || (user.isAnonymous ? 'Misafir' : 'Üye'),
+          timecode: message.timecode,
+          text: message.text,
+          isSystem: false,
+          isPinned: false,
+          createdAt: serverTimestamp()
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `rooms/${roomId}/messages`);
+      }
+    },
+    [user, userProfile.name]
+  );
+
+  const sendReactionInFirestore = useCallback(
+    async (roomId: string, emoji: string) => {
+      if (!user || !roomId) return;
+      try {
+        await addDoc(collection(db, 'rooms', roomId, 'reactions'), {
+          emoji,
+          userId: user.uid,
+          userName: userProfile.name,
+          createdAt: serverTimestamp()
+        });
+      } catch (err) {
+        console.warn('Could not sync reaction to Firestore:', err);
+      }
+    },
+    [user, userProfile.name]
+  );
 
   const joinRoomPresenceInFirestore = useCallback(
     async (roomId: string, isHost: boolean, isSpeaking: boolean) => {
@@ -924,6 +1101,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             id: user.uid,
             name: userProfile.name,
             avatar: userProfile.avatar,
+            roleBadge: userProfile.roleBadge,
             isHost,
             isSpeaking,
             joinedAt: serverTimestamp(),
@@ -935,12 +1113,12 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         console.warn('Could not update room presence:', err);
       }
     },
-    [user, userProfile.avatar, userProfile.name]
+    [user, userProfile.avatar, userProfile.name, userProfile.roleBadge]
   );
 
   const leaveRoomPresenceInFirestore = useCallback(
     async (roomId: string) => {
-      if (!user || !roomId) return;
+      if (!user || !roomId || auth.currentUser?.uid !== user.uid) return;
       try {
         await deleteDoc(doc(db, 'rooms', roomId, 'participants', user.uid));
       } catch {
@@ -1031,7 +1209,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       // 4. Delete from Firestore if signed in
       if (user) {
-        for (const subCol of ['messages', 'participants', 'queue']) {
+        for (const subCol of ['messages', 'participants', 'queue', 'reactions']) {
           try {
             const subRef = collection(db, 'rooms', roomId, subCol);
             const subSnap = await getDocs(subRef);
@@ -1053,19 +1231,62 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           console.warn('Could not delete room from Firestore:', err);
         }
 
-        try {
-          await setDoc(
-            doc(db, 'users', user.uid),
-            {
-              deletedRoomIds: arrayUnion(roomId),
-              updatedAt: serverTimestamp()
-            },
-            { merge: true }
-          );
-        } catch {
-          // Non-critical user metadata sync
+        if (!user.isAnonymous) {
+          try {
+            await setDoc(
+              doc(db, 'users', user.uid),
+              {
+                deletedRoomIds: arrayUnion(roomId),
+                updatedAt: serverTimestamp()
+              },
+              { merge: true }
+            );
+          } catch {
+            // Non-critical user metadata sync
+          }
         }
       }
+    },
+    [user]
+  );
+
+  const toggleFavoriteRoom = useCallback(
+    async (roomId: string): Promise<boolean> => {
+      let added = false;
+      setFavoriteRoomIds((prev) => {
+        const exists = prev.includes(roomId);
+        added = !exists;
+        const next = exists ? prev.filter((id) => id !== roomId) : [roomId, ...prev];
+        writeStringListToStorage(FAVORITE_ROOMS_STORAGE_KEY, next);
+        if (user && !user.isAnonymous) {
+          setDoc(
+            doc(db, 'users', user.uid),
+            { favoriteRoomIds: next, updatedAt: serverTimestamp() },
+            { merge: true }
+          ).catch(() => undefined);
+        }
+        return next;
+      });
+      return added;
+    },
+    [user]
+  );
+
+  const recordRoomVisit = useCallback(
+    async (roomId: string) => {
+      if (!roomId) return;
+      setRecentRoomIds((prev) => {
+        const next = [roomId, ...prev.filter((id) => id !== roomId)].slice(0, 20);
+        writeStringListToStorage(RECENT_ROOMS_STORAGE_KEY, next);
+        if (user && !user.isAnonymous) {
+          setDoc(
+            doc(db, 'users', user.uid),
+            { recentRoomIds: next, updatedAt: serverTimestamp() },
+            { merge: true }
+          ).catch(() => undefined);
+        }
+        return next;
+      });
     },
     [user]
   );
@@ -1075,6 +1296,8 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       value={{
         user,
         currentUserId,
+        isGuest,
+        isAuthenticated,
         isAuthReady,
         login,
         loginWithEmail,
@@ -1087,12 +1310,17 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateRoomPlaybackInFirestore,
         updateRoomMediaUrlInFirestore,
         sendChatMessageInFirestore,
+        sendReactionInFirestore,
         joinRoomPresenceInFirestore,
         leaveRoomPresenceInFirestore,
         addToRoomQueueInFirestore,
         removeFromRoomQueueInFirestore,
         deleteRoomFromFirestore,
         deletedRoomIds,
+        favoriteRoomIds,
+        toggleFavoriteRoom,
+        recentRoomIds,
+        recordRoomVisit,
         liveRooms,
         featuredHeroRoom,
         isAuthModalOpen,

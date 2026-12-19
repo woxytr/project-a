@@ -53,7 +53,7 @@ const WatchWithLogoMark: React.FC<{ size?: 'sm' | 'md'; onClick?: () => void }> 
 
 export const Header: React.FC<HeaderProps> = ({ currentScreen, onNavigate, onOpenNotifications }) => {
   const [showNotificationMenu, setShowNotificationMenu] = useState(false);
-  const { user, openAuthModal, userProfile } = useFirebase();
+  const { isGuest, openAuthModal, userProfile } = useFirebase();
 
   // When inside Live Watch Room
   if (currentScreen.type === 'live-room') {
@@ -132,7 +132,7 @@ export const Header: React.FC<HeaderProps> = ({ currentScreen, onNavigate, onOpe
   return (
     <>
       <header className="fixed top-0 inset-x-0 z-50 bg-[#121317]/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.4)]">
-        <div className="h-16 px-4 flex items-center justify-between max-w-2xl mx-auto w-full">
+        <div className="h-16 px-4 flex items-center justify-between max-w-5xl mx-auto w-full">
           <div
             className="flex items-center gap-2.5 cursor-pointer select-none"
             onClick={() => onNavigate({ type: 'tabs', tab: 'ana-sayfa' })}
@@ -154,7 +154,7 @@ export const Header: React.FC<HeaderProps> = ({ currentScreen, onNavigate, onOpe
               <span className="material-symbols-outlined text-[24px]">notifications</span>
               <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#62f9ee] shadow-[0_0_8px_rgba(98,249,238,0.9)] animate-pulse"></span>
             </button>
-            {!user ? (
+            {isGuest ? (
               <button
                 onClick={() => openAuthModal('signin')}
                 className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#62f9ee] to-[#dcb8ff] text-[#003734] font-label-md text-xs font-bold transition-all flex items-center gap-1 active:scale-95 shadow-[0_0_12px_rgba(98,249,238,0.3)] hover:brightness-105 cursor-pointer"

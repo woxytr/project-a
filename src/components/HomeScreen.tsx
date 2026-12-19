@@ -16,13 +16,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onViewAllRooms,
   onShowToast
 }) => {
-  const { liveRooms, featuredHeroRoom, deletedRoomIds, userProfile } = useFirebase();
+  const {
+    liveRooms,
+    featuredHeroRoom,
+    deletedRoomIds,
+    userProfile,
+    isUserRoomHost,
+    favoriteRoomIds: bookmarkedIds,
+    toggleFavoriteRoom
+  } = useFirebase();
   const [selectedCategory, setSelectedCategory] = useState('Tümü');
   const [pinInput, setPinInput] = useState('');
-  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
 
   const isHeroVisible = !deletedRoomIds.includes(featuredHeroRoom.id);
-  const visibleRooms = liveRooms.filter((r) => !deletedRoomIds.includes(r.id));
+  const allActiveRooms = liveRooms.filter((r) => !deletedRoomIds.includes(r.id));
+  // Hide private rooms from public discovery unless the current user is the host
+  const visibleRooms = allActiveRooms.filter((r) => !r.isPrivate || isUserRoomHost(r));
   const filteredRooms = selectedCategory === 'Tümü'
     ? visibleRooms
     : visibleRooms.filter(r => r.category === selectedCategory);
@@ -34,36 +43,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       onShowToast('Lütfen 6 haneli oda PIN kodunu girin.');
       return;
     }
-    // Match with existing or launch custom room
+    // Match exact PIN across all active rooms (including private rooms)
     const foundRoom =
-      visibleRooms.find((r) => r.pin.toUpperCase() === cleanPin) ||
-      (cleanPin === '7X9A24' && isHeroVisible ? featuredHeroRoom : null);
+      allActiveRooms.find((r) => r.pin?.toUpperCase() === cleanPin) ||
+      (isHeroVisible && featuredHeroRoom.pin?.toUpperCase() === cleanPin
+        ? featuredHeroRoom
+        : null);
+
     if (foundRoom) {
       onShowToast(`"${foundRoom.title}" odasına bağlanılıyor...`);
       onJoinRoom(foundRoom.id);
-    } else if (isHeroVisible) {
-      onShowToast(`PIN: ${cleanPin} için özel odaya bağlanılıyor...`);
-      onJoinRoom(featuredHeroRoom.id);
-    } else if (visibleRooms[0]) {
-      onShowToast(`PIN: ${cleanPin} için aktif odaya bağlanılıyor...`);
-      onJoinRoom(visibleRooms[0].id);
     } else {
-      onShowToast('Eşleşen aktif oda bulunamadı, yeni bir oda oluşturabilirsiniz.');
+      onShowToast(`"${cleanPin}" PIN koduna ait aktif oda bulunamadı.`);
     }
   };
 
-  const toggleBookmark = (roomId: string, title: string) => {
-    if (bookmarkedIds.includes(roomId)) {
-      setBookmarkedIds(prev => prev.filter(id => id !== roomId));
-      onShowToast(`"${title}" favorilerden kaldırıldı`);
-    } else {
-      setBookmarkedIds(prev => [...prev, roomId]);
+  const toggleBookmark = async (roomId: string, title: string) => {
+    const added = await toggleFavoriteRoom(roomId);
+    if (added) {
       onShowToast(`"${title}" listene kaydedildi! ⭐`);
+    } else {
+      onShowToast(`"${title}" favorilerden kaldırıldı`);
     }
   };
 
   return (
-    <div className="flex flex-col w-full px-4 pb-28 pt-2 gap-6 max-w-2xl mx-auto">
+    <div className="flex flex-col w-full px-4 pb-28 pt-2 gap-6 max-w-5xl mx-auto">
       {/* Header Action Row: Quick Create Party */}
       <div className="flex items-center justify-between pt-1">
         <div className="flex items-center gap-2">
@@ -231,6 +236,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </button>
         </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredRooms.map((room) => {
           const isBookmarked = bookmarkedIds.includes(room.id);
           return (
@@ -320,20 +326,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           );
         })}
+        </div>
       </div>
 
-      {/* Bottom Community Activity Strip */}
+      {/* Bottom Quick Create Party CTA */}
       <div
-        onClick={() => onShowToast('Ses kanalları aktif: Kulaklık modunda 3D mekansal ses devrede')}
-        className="w-full p-4 rounded-2xl bg-[#292a2e] flex items-center justify-between border border-[#343439] cursor-pointer hover:bg-[#343439] transition-colors"
+        onClick={onOpenCreateModal}
+        className="w-full p-4 rounded-2xl bg-[#1a1b20] flex items-center justify-between border border-[#62f9ee]/25 cursor-pointer hover:border-[#62f9ee]/50 hover:bg-[#1f1f24] transition-all"
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-[#7701d0] flex items-center justify-center text-[#dcb8ff] shadow-[0_0_12px_rgba(220,184,255,0.4)]">
-            <span className="material-symbols-outlined text-[20px]">headset_mic</span>
+          <div className="w-10 h-10 rounded-full bg-[#62f9ee]/15 flex items-center justify-center text-[#62f9ee]">
+            <span className="material-symbols-outlined text-[20px]">smart_display</span>
           </div>
           <div>
-            <div className="font-label-md text-xs font-semibold text-white">Sesli Sohbet Açık</div>
-            <div className="font-body-sm text-xs text-[#bacac7]">Kulaklığınızı takıp arkadaşlarınızla izleyin</div>
+            <div className="font-label-md text-xs font-semibold text-white">Kendi İzleme Odanı Kur</div>
+            <div className="font-body-sm text-xs text-[#bacac7]">YouTube linkini yapıştır, PIN veya davet linkini arkadaşlarınla paylaş</div>
           </div>
         </div>
         <span className="material-symbols-outlined text-[#62f9ee] text-[20px] animate-pulse">volume_up</span>

@@ -19,6 +19,7 @@ import {
   getYouTubeEmbedUrl,
   parseMediaEmbedUrl
 } from '../lib/youtube';
+import { YouTubePlayer, YouTubePlayerHandle } from './YouTubePlayer';
 
 interface LiveRoomScreenProps {
   roomId: string;
@@ -53,6 +54,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
   const {
     user,
     currentUserId,
+    isGuest,
     userProfile,
     liveRooms,
     featuredHeroRoom,
@@ -60,6 +62,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
     updateRoomPlaybackInFirestore,
     updateRoomMediaUrlInFirestore,
     sendChatMessageInFirestore,
+    sendReactionInFirestore,
     joinRoomPresenceInFirestore,
     leaveRoomPresenceInFirestore,
     addToRoomQueueInFirestore,
@@ -102,7 +105,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
   );
   const [quickUrlInput, setQuickUrlInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isMicOn, setIsMicOn] = useState(true);
+  const [isMicOn] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'participants' | 'queue'>('chat');
   const [showUrlModal, setShowUrlModal] = useState(false);
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
@@ -124,8 +127,9 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
       id: currentUserId,
       name: userProfile.name,
       avatar: userProfile.avatar,
+      roleBadge: userProfile.roleBadge,
       isHost: isUserRoomHost(initialRoom),
-      isSpeaking: true
+      isSpeaking: false
     }
   ]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -141,18 +145,22 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
   const videoContainerRef = useRef<HTMLElement>(null);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const ytPlayerRef = useRef<YouTubePlayerHandle>(null);
   const mediaUrlRef = useRef<string>(mediaUrl);
   const hasLocalMediaEditRef = useRef<boolean>(false);
 
   const isHost = isUserRoomHost(roomData);
+  const canControlPlayback = isHost || roomData.isHostOnlyControl === false;
   const isHostRef = useRef<boolean>(isHost);
+  const canControlRef = useRef<boolean>(canControlPlayback);
   const isPlayingRef = useRef<boolean>(isPlaying);
   const currentTimeRef = useRef<number>(currentTime);
   const durationSecRef = useRef<number>(durationSec);
   const lastSyncedTimeRef = useRef<number>(currentTime);
+  const lastSyncWallClockRef = useRef<number>(Date.now());
   const lastHostWriteAtRef = useRef<number>(0);
   const ignoreIframeUntilRef = useRef<number>(0);
+  const queueItemsRef = useRef<QueueItem[]>(queueItems);
 
   useEffect(() => {
     mediaUrlRef.current = mediaUrl;
@@ -161,6 +169,14 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
   useEffect(() => {
     isHostRef.current = isHost;
   }, [isHost]);
+
+  useEffect(() => {
+    canControlRef.current = canControlPlayback;
+  }, [canControlPlayback]);
+
+  useEffect(() => {
+    queueItemsRef.current = queueItems;
+  }, [queueItems]);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -204,37 +220,14 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
   const modalParsedEmbed = parseMediaEmbedUrl(customUrlInput);
   const queueParsedEmbed = parseMediaEmbedUrl(queueUrlInput);
 
-  const sendYouTubeCommand = useCallback((func: string, args: unknown[] = []) => {
-    if (!iframeRef.current?.contentWindow) return;
-    try {
-      iframeRef.current.contentWindow.postMessage(
-        JSON.stringify({ event: 'command', func, args }),
-        '*'
-      );
-    } catch {
-      // Ignore cross-origin frame post errors
-    }
-  }, []);
-
-  const registerYouTubeListening = useCallback(() => {
-    if (!iframeRef.current?.contentWindow) return;
-    try {
-      iframeRef.current.contentWindow.postMessage(
-        JSON.stringify({ event: 'listening', id: 1 }),
-        '*'
-      );
-    } catch {
-      // Ignore
-    }
-  }, []);
-
-  const pushHostPlaybackSync = useCallback(
+  const pushPlaybackSync = useCallback(
     async (nextPlaying: boolean, nextTimeSec: number, overrideVideoUrl?: string) => {
-      if (!isHostRef.current) return;
+      if (!canControlRef.current) return;
       const safeTime = Math.max(0, Math.round(nextTimeSec * 10) / 10);
       const dur = durationSecRef.current > 0 ? durationSecRef.current : 634;
       const pct = Math.min(100, Math.max(0, Math.round((safeTime / dur) * 100)));
       lastSyncedTimeRef.current = safeTime;
+      lastSyncWallClockRef.current = Date.now();
       lastHostWriteAtRef.current = Date.now();
       await updateRoomPlaybackInFirestore(roomId, {
         isPlaying: nextPlaying,
@@ -248,9 +241,9 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
     [roomId, updateRoomPlaybackInFirestore]
   );
 
-  // Local smooth playback clock when playing (especially for Vimeo/Dailymotion or between iframe ticks)
+  // Local smooth playback clock when playing (for non-YouTube embeds)
   useEffect(() => {
-    if (!isPlaying || isScrubbing) return;
+    if (activeEmbed.provider === 'youtube' || !isPlaying || isScrubbing) return;
     const timer = setInterval(() => {
       setCurrentTime((prev) => {
         const next = prev + 1;
@@ -258,89 +251,104 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [isPlaying, isScrubbing]);
+  }, [activeEmbed.provider, isPlaying, isScrubbing]);
 
-  // Listen to YouTube Iframe Player API messages
-  useEffect(() => {
-    const handleWindowMessage = (event: MessageEvent) => {
+  const handleYouTubeStateChange = useCallback(
+    (playerState: number, curTime: number, dur: number) => {
+      if (dur > 0) setDurationSec(dur);
+      if (!isScrubbing && curTime >= 0) {
+        setCurrentTime(curTime);
+      }
+
+      if (Date.now() < ignoreIframeUntilRef.current) return;
+
       if (
-        typeof event.origin === 'string' &&
-        !event.origin.includes('youtube.com') &&
-        !event.origin.includes('youtube-nocookie.com')
+        canControlRef.current &&
+        Date.now() - lastHostWriteAtRef.current > 700 &&
+        (playerState === 1 || playerState === 2)
       ) {
-        return;
-      }
-      let payload: any = event.data;
-      if (typeof payload === 'string') {
-        try {
-          payload = JSON.parse(payload);
-        } catch {
-          return;
+        const derivedPlaying = playerState === 1;
+        const expectedTime = isPlayingRef.current
+          ? lastSyncedTimeRef.current + Math.max(0, (Date.now() - lastSyncWallClockRef.current) / 1000)
+          : lastSyncedTimeRef.current;
+
+        if (
+          derivedPlaying !== isPlayingRef.current ||
+          Math.abs(curTime - expectedTime) > 2.2
+        ) {
+          setIsPlaying(derivedPlaying);
+          pushPlaybackSync(derivedPlaying, curTime);
         }
       }
-      if (!payload || typeof payload !== 'object') return;
+    },
+    [isScrubbing, pushPlaybackSync]
+  );
 
-      if (payload.event === 'onReady') {
-        registerYouTubeListening();
-        // Snap guest to synced timestamp on player ready
-        if (!isHostRef.current) {
-          ignoreIframeUntilRef.current = Date.now() + 1200;
-          const target = currentTimeRef.current;
-          if (target > 1.5) {
-            sendYouTubeCommand('seekTo', [target, true]);
-          }
-          sendYouTubeCommand(isPlayingRef.current ? 'playVideo' : 'pauseVideo');
-        }
-        return;
+  const handleYouTubeTimeTick = useCallback(
+    (curTime: number, dur: number) => {
+      if (dur > 0) setDurationSec(dur);
+      if (!isScrubbing) {
+        setCurrentTime(curTime);
       }
+      if (
+        canControlRef.current &&
+        Date.now() >= ignoreIframeUntilRef.current &&
+        Date.now() - lastHostWriteAtRef.current > 1500
+      ) {
+        const expectedTime = isPlayingRef.current
+          ? lastSyncedTimeRef.current + Math.max(0, (Date.now() - lastSyncWallClockRef.current) / 1000)
+          : lastSyncedTimeRef.current;
 
-      if (payload.event === 'infoDelivery' && payload.info) {
-        const info = payload.info;
-        if (typeof info.duration === 'number' && info.duration > 0) {
-          setDurationSec(info.duration);
+        // Only write to Firestore when an actual manual scrub/jump occurs (> 2.8s off expected clock)
+        if (Math.abs(curTime - expectedTime) > 2.8) {
+          pushPlaybackSync(isPlayingRef.current, curTime);
         }
+      }
+    },
+    [isScrubbing, pushPlaybackSync]
+  );
 
-        const timeChanged = typeof info.currentTime === 'number';
-        const stateChanged =
-          info.playerState === 1 || info.playerState === 2 || info.playerState === 0;
+  // Keyboard shortcuts for controllers (Space: play/pause, Left/Right: -/+10s)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!canControlRef.current) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return;
 
-        if (timeChanged && !isScrubbing) {
-          setCurrentTime(info.currentTime);
+      if (e.code === 'Space') {
+        e.preventDefault();
+        const nextPlaying = !isPlayingRef.current;
+        ignoreIframeUntilRef.current = Date.now() + 900;
+        setIsPlaying(nextPlaying);
+        if (parseMediaEmbedUrl(mediaUrlRef.current)?.provider === 'youtube') {
+          if (nextPlaying) ytPlayerRef.current?.play();
+          else ytPlayerRef.current?.pause();
         }
-
-        if (Date.now() < ignoreIframeUntilRef.current) {
-          return;
+        void pushPlaybackSync(nextPlaying, currentTimeRef.current);
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        const nextTime = Math.max(0, currentTimeRef.current - 10);
+        ignoreIframeUntilRef.current = Date.now() + 900;
+        setCurrentTime(nextTime);
+        if (parseMediaEmbedUrl(mediaUrlRef.current)?.provider === 'youtube') {
+          ytPlayerRef.current?.seekTo(nextTime);
         }
-
-        if (isHostRef.current && Date.now() - lastHostWriteAtRef.current > 700) {
-          let shouldSync = false;
-          let nextPlaying = isPlayingRef.current;
-          let nextTime = timeChanged ? info.currentTime : currentTimeRef.current;
-
-          if (stateChanged) {
-            const derivedPlaying = info.playerState === 1;
-            if (derivedPlaying !== isPlayingRef.current) {
-              nextPlaying = derivedPlaying;
-              setIsPlaying(derivedPlaying);
-              shouldSync = true;
-            }
-          }
-
-          if (timeChanged && Math.abs(info.currentTime - lastSyncedTimeRef.current) > 2.5) {
-            nextTime = info.currentTime;
-            shouldSync = true;
-          }
-
-          if (shouldSync) {
-            pushHostPlaybackSync(nextPlaying, nextTime);
-          }
+        void pushPlaybackSync(isPlayingRef.current, nextTime);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        const nextTime = Math.min(durationSecRef.current || 600, currentTimeRef.current + 10);
+        ignoreIframeUntilRef.current = Date.now() + 900;
+        setCurrentTime(nextTime);
+        if (parseMediaEmbedUrl(mediaUrlRef.current)?.provider === 'youtube') {
+          ytPlayerRef.current?.seekTo(nextTime);
         }
+        void pushPlaybackSync(isPlayingRef.current, nextTime);
       }
     };
-
-    window.addEventListener('message', handleWindowMessage);
-    return () => window.removeEventListener('message', handleWindowMessage);
-  }, [isScrubbing, pushHostPlaybackSync, registerYouTubeListening, sendYouTubeCommand]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pushPlaybackSync]);
 
   // Listen to browser fullscreenchange events
   useEffect(() => {
@@ -412,7 +420,11 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
           if (typeof data.isPlaying === 'boolean') {
             setIsPlaying(remotePlaying);
             if (parseMediaEmbedUrl(mediaUrlRef.current)?.provider === 'youtube') {
-              sendYouTubeCommand(remotePlaying ? 'playVideo' : 'pauseVideo');
+              if (remotePlaying) {
+                ytPlayerRef.current?.play();
+              } else {
+                ytPlayerRef.current?.pause();
+              }
             }
           }
 
@@ -422,8 +434,9 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
           ) {
             setCurrentTime(targetTime);
             lastSyncedTimeRef.current = targetTime;
+            lastSyncWallClockRef.current = Date.now();
             if (parseMediaEmbedUrl(mediaUrlRef.current)?.provider === 'youtube') {
-              sendYouTubeCommand('seekTo', [targetTime, true]);
+              ytPlayerRef.current?.seekTo(targetTime);
             }
           }
         }
@@ -432,7 +445,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
     } catch {
       // Offline fallback
     }
-  }, [roomId, currentUserId, sendYouTubeCommand]);
+  }, [roomId, currentUserId]);
 
   // Real-time Participant Presence: register self + heartbeat + subscribe to live participants
   useEffect(() => {
@@ -471,8 +484,11 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
             return {
               id: docSnap.id,
               name: data.name || 'İzleyici',
-              avatar: data.avatar || userProfile.avatar,
-              isHost: Boolean(data.isHost) || data.id === roomData.hostId,
+              avatar:
+                data.avatar ||
+                `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(docSnap.id)}`,
+              roleBadge: typeof data.roleBadge === 'string' ? data.roleBadge : undefined,
+              isHost: Boolean(data.isHost) || docSnap.id === roomData.hostId,
               isSpeaking: Boolean(data.isSpeaking),
               lastSeenAtMs
             };
@@ -487,6 +503,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
                 id: currentUserId,
                 name: userProfile.name,
                 avatar: userProfile.avatar,
+                roleBadge: userProfile.roleBadge,
                 isHost,
                 isSpeaking: isMicOn,
                 lastSeenAtMs: now
@@ -504,6 +521,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
             id: currentUserId,
             name: userProfile.name,
             avatar: userProfile.avatar,
+            roleBadge: userProfile.roleBadge,
             isHost,
             isSpeaking: isMicOn
           }
@@ -516,6 +534,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
     currentUserId,
     userProfile.name,
     userProfile.avatar,
+    userProfile.roleBadge,
     isHost,
     isMicOn,
     roomData.hostId
@@ -613,14 +632,47 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
     }
   }, [roomId, user]);
 
-  const triggerFloatingEmoji = (emoji: string) => {
+  const spawnFloatingEmoji = useCallback((emoji: string) => {
     const newId = Date.now() + Math.random();
     const xOffset = Math.floor(Math.random() * 32) - 16;
     setFloatingEmojis((prev) => [...prev, { id: newId, emoji, xOffset }]);
     setTimeout(() => {
       setFloatingEmojis((prev) => prev.filter((item) => item.id !== newId));
     }, 1800);
+  }, []);
+
+  const triggerFloatingEmoji = (emoji: string) => {
+    spawnFloatingEmoji(emoji);
+    void sendReactionInFirestore(roomId, emoji);
   };
+
+  // Subscribe to real-time emoji reactions from other participants
+  useEffect(() => {
+    if (!roomId) return;
+    let isInitialBatch = true;
+    const reactionsRef = collection(db, 'rooms', roomId, 'reactions');
+    const unsub = onSnapshot(
+      reactionsRef,
+      (snapshot) => {
+        if (isInitialBatch) {
+          isInitialBatch = false;
+          return;
+        }
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'added') {
+            const data = change.doc.data();
+            if (data.userId !== currentUserId && typeof data.emoji === 'string') {
+              spawnFloatingEmoji(data.emoji);
+            }
+          }
+        });
+      },
+      () => {
+        // Ignore reaction listener permission/offline errors
+      }
+    );
+    return () => unsub();
+  }, [roomId, currentUserId, spawnFloatingEmoji]);
 
   const switchToMediaUrl = async (rawUrl: string, newTitle?: string) => {
     if (!isHost) {
@@ -634,8 +686,11 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
     }
     hasLocalMediaEditRef.current = true;
     mediaUrlRef.current = parsed.canonicalUrl;
+    currentTimeRef.current = 0;
     lastSyncedTimeRef.current = 0;
+    lastSyncWallClockRef.current = Date.now();
     lastHostWriteAtRef.current = Date.now();
+    ignoreIframeUntilRef.current = Date.now() + 1200;
     setMediaUrl(parsed.canonicalUrl);
     setCurrentTime(0);
     setIsPlaying(true);
@@ -657,27 +712,33 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
     return true;
   };
 
-  const handleHostTogglePlay = async () => {
-    if (!isHost) {
+  const handleTogglePlay = async () => {
+    if (!canControlPlayback) {
       onShowToast('Oynatma kontrolü yalnızca oda sahibindedir.');
       return;
     }
     const nextPlaying = !isPlaying;
+    ignoreIframeUntilRef.current = Date.now() + 900;
     setIsPlaying(nextPlaying);
     if (activeEmbed.provider === 'youtube') {
-      sendYouTubeCommand(nextPlaying ? 'playVideo' : 'pauseVideo');
+      if (nextPlaying) {
+        ytPlayerRef.current?.play();
+      } else {
+        ytPlayerRef.current?.pause();
+      }
     }
-    await pushHostPlaybackSync(nextPlaying, currentTimeRef.current);
+    await pushPlaybackSync(nextPlaying, currentTimeRef.current);
   };
 
-  const handleHostSeekTo = async (targetSec: number) => {
-    if (!isHost) return;
+  const handleSeekTo = async (targetSec: number) => {
+    if (!canControlPlayback) return;
     const clamped = Math.max(0, Math.min(durationSecRef.current || 600, targetSec));
+    ignoreIframeUntilRef.current = Date.now() + 900;
     setCurrentTime(clamped);
     if (activeEmbed.provider === 'youtube') {
-      sendYouTubeCommand('seekTo', [clamped, true]);
+      ytPlayerRef.current?.seekTo(clamped);
     }
-    await pushHostPlaybackSync(isPlayingRef.current, clamped);
+    await pushPlaybackSync(isPlayingRef.current, clamped);
   };
 
   const handleGuestResync = () => {
@@ -692,8 +753,12 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
     setCurrentTime(target);
     setIsPlaying(remotePlaying);
     if (activeEmbed.provider === 'youtube') {
-      sendYouTubeCommand('seekTo', [target, true]);
-      sendYouTubeCommand(remotePlaying ? 'playVideo' : 'pauseVideo');
+      ytPlayerRef.current?.seekTo(target);
+      if (remotePlaying) {
+        ytPlayerRef.current?.play();
+      } else {
+        ytPlayerRef.current?.pause();
+      }
     }
     onShowToast(`Host zamanıyla (${formatSeconds(target)}) senkronize edildi!`);
   };
@@ -735,7 +800,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
       minute: '2-digit'
     });
     const textVal = inputText.trim();
-    const roleLabel: 'HOST' | 'Üye' = isHost ? 'HOST' : 'Üye';
+    const roleLabel: 'HOST' | 'Üye' | 'Misafir' = isHost ? 'HOST' : isGuest ? 'Misafir' : 'Üye';
 
     setInputText('');
 
@@ -761,6 +826,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
       });
     } catch (err) {
       console.warn('Could not sync message to Firestore:', err);
+      setInputText(textVal);
       onShowToast('Mesaj gönderilemedi, lütfen tekrar deneyin.');
     }
   };
@@ -900,7 +966,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
   };
 
   return (
-    <div className="flex flex-col w-full pb-8 pt-16 min-h-screen bg-[#0d0e12] max-w-2xl mx-auto selection:bg-[#62f9ee] selection:text-[#00716b]">
+    <div className="flex flex-col w-full pb-8 lg:pb-0 pt-16 min-h-screen bg-[#0d0e12] max-w-7xl mx-auto selection:bg-[#62f9ee] selection:text-[#00716b]">
       {/* DEDICATED ROOM TOP BAR */}
       {!isFullscreen && (
         <div className="px-3 py-2.5 bg-[#14151a] border-b border-[#343439]/50 flex items-center justify-between gap-2">
@@ -1007,6 +1073,9 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
         </div>
       )}
 
+      {/* MAIN CONTENT: Responsive Two-Column on Desktop (Video Left, Chat/Queue Right) */}
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0">
+      <div className="flex flex-col lg:flex-1 min-w-0">
       {/* TOP HALF: Video Player Container (ONLY this element enters Fullscreen) */}
       <section
         ref={videoContainerRef}
@@ -1024,25 +1093,55 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
               : 'w-full h-full bg-black flex items-center justify-center'
           }
         >
-          <iframe
-            ref={iframeRef}
-            onLoad={registerYouTubeListening}
-            key={`${activeEmbed.provider}-${activeEmbed.id}`}
-            src={activeEmbed.embedUrl}
-            title={roomData.title || 'Watch Party Embed Player'}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen; web-share"
-            allowFullScreen
-            className={
-              isFullscreen
-                ? 'w-[100vw] h-[100vh] object-contain border-0'
-                : 'w-full h-full border-0'
-            }
-            style={
-              isFullscreen
-                ? { width: '100vw', height: '100vh', objectFit: 'contain' }
-                : undefined
-            }
-          />
+          {activeEmbed.provider === 'youtube' ? (
+            <YouTubePlayer
+              ref={ytPlayerRef}
+              videoId={activeEmbed.id}
+              shouldPlay={isPlaying}
+              initialTime={currentTime}
+              isFullscreen={isFullscreen}
+              onStateChange={handleYouTubeStateChange}
+              onTimeTick={handleYouTubeTimeTick}
+              onUserUnlock={() => {
+                if (!isHostRef.current) {
+                  handleGuestResync();
+                }
+              }}
+              onError={(_code, message) => {
+                onShowToast(message);
+              }}
+              onEnded={() => {
+                if (isHostRef.current && queueItemsRef.current.length > 0) {
+                  void handlePlayNextFromQueue();
+                }
+              }}
+            />
+          ) : (
+            <div className="relative w-full h-full">
+              <iframe
+                key={`${activeEmbed.provider}-${activeEmbed.id}`}
+                src={activeEmbed.embedUrl}
+                title={roomData.title || 'Watch Party Embed Player'}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen; web-share"
+                allowFullScreen
+                className={
+                  isFullscreen
+                    ? 'w-[100vw] h-[100vh] object-contain border-0'
+                    : 'w-full h-full border-0'
+                }
+                style={
+                  isFullscreen
+                    ? { width: '100vw', height: '100vh', objectFit: 'contain' }
+                    : undefined
+                }
+              />
+              {!isFullscreen && (
+                <div className="absolute top-2.5 left-2.5 z-10 px-2.5 py-1 rounded-full bg-black/75 border border-[#fce363]/40 text-[#fce363] text-[10px] font-semibold backdrop-blur-md pointer-events-none">
+                  {activeEmbed.providerLabel} • Otomatik zaman senkronu yalnızca YouTube&apos;da desteklenir
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Exit Fullscreen Floating Control */}
@@ -1059,15 +1158,15 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
         )}
       </section>
 
-      {/* REAL-TIME HOST SYNC CONTROL BAR (Hidden in Fullscreen) */}
+      {/* REAL-TIME PLAYBACK SYNC CONTROL BAR (Hidden in Fullscreen) */}
       {!isFullscreen && (
         <div className="px-3 py-2 bg-[#14151a] border-b border-[#343439]/50 flex items-center justify-between gap-2.5">
-          {isHost ? (
+          {canControlPlayback ? (
             <>
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={handleHostTogglePlay}
+                  onClick={handleTogglePlay}
                   className="w-7 h-7 rounded-full bg-[#62f9ee] text-[#003734] flex items-center justify-center shadow-[0_0_10px_rgba(98,249,238,0.35)] hover:brightness-105 active:scale-95 transition-all cursor-pointer"
                   title={isPlaying ? 'Duraklat ve Senkronize Et' : 'Oynat ve Senkronize Et'}
                 >
@@ -1077,7 +1176,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleHostSeekTo(currentTime - 10)}
+                  onClick={() => handleSeekTo(currentTime - 10)}
                   className="w-7 h-7 rounded-full bg-[#292a2e] text-[#e3e2e8] hover:text-[#62f9ee] flex items-center justify-center transition-colors cursor-pointer"
                   title="10 saniye geri sar"
                 >
@@ -1085,7 +1184,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleHostSeekTo(currentTime + 10)}
+                  onClick={() => handleSeekTo(currentTime + 10)}
                   className="w-7 h-7 rounded-full bg-[#292a2e] text-[#e3e2e8] hover:text-[#62f9ee] flex items-center justify-center transition-colors cursor-pointer"
                   title="10 saniye ileri sar"
                 >
@@ -1107,11 +1206,11 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
                   onChange={(e) => setCurrentTime(Number(e.target.value))}
                   onMouseUp={(e) => {
                     setIsScrubbing(false);
-                    handleHostSeekTo(Number((e.target as HTMLInputElement).value));
+                    handleSeekTo(Number((e.target as HTMLInputElement).value));
                   }}
                   onTouchEnd={(e) => {
                     setIsScrubbing(false);
-                    handleHostSeekTo(Number((e.target as HTMLInputElement).value));
+                    handleSeekTo(Number((e.target as HTMLInputElement).value));
                   }}
                   className="w-full h-1.5 accent-[#62f9ee] bg-[#292a2e] rounded-full cursor-pointer"
                   aria-label="Video zaman çubuğu"
@@ -1124,7 +1223,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  pushHostPlaybackSync(isPlaying, currentTime);
+                  pushPlaybackSync(isPlaying, currentTime);
                   onShowToast('Oynatma durumu tüm katılımcılara senkronize edildi!');
                 }}
                 className="shrink-0 px-2 py-1 rounded-full bg-[#292a2e] hover:bg-[#343439] text-[#3cdcd1] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
@@ -1400,9 +1499,10 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
         </div>
       )}
 
-      {/* BOTTOM HALF: Dynamic Hangout Deck */}
+      {/* BOTTOM HALF / RIGHT COLUMN: Dynamic Hangout Deck */}
+      </div>
       {!isFullscreen && (
-        <div className="flex flex-col flex-1 bg-[#0d0e12]">
+        <div className="flex flex-col flex-1 lg:flex-none lg:w-[380px] xl:w-[420px] lg:border-l lg:border-[#343439]/50 bg-[#0d0e12] lg:max-h-[calc(100vh-8rem)]">
           {/* Segmented Navigation Header */}
           <div className="flex items-center justify-around px-4 pt-1 bg-[#1a1b20]/60 backdrop-blur-md border-b border-[#343439]/40">
             <button
@@ -1523,7 +1623,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
               {/* Chat Messages List */}
               <div
                 ref={chatScrollRef}
-                className="flex-1 p-3 overflow-y-auto max-h-[340px] flex flex-col gap-2.5"
+                className="flex-1 p-3 overflow-y-auto max-h-[340px] lg:max-h-none flex flex-col gap-2.5"
               >
                 {chatMessages.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-center py-8 gap-2 text-[#859491]">
@@ -1584,6 +1684,11 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
                                 HOST
                               </span>
                             )}
+                            {!isMsgHost && msg.userRole === 'Misafir' && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#292a2e] text-[#bacac7] text-[9px] font-semibold tracking-wider">
+                                MİSAFİR
+                              </span>
+                            )}
                             <span className="font-timecode text-[10px] text-[#bacac7]">
                               {msg.createdAtLabel || msg.timecode}
                             </span>
@@ -1601,26 +1706,10 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
 
               {/* Quick Reaction Bar */}
               <div className="flex items-center justify-between px-3 py-1.5 bg-[#1a1b20]/80 backdrop-blur-md border-t border-[#343439]/30">
-                <button
-                  onClick={() => {
-                    setIsMicOn(!isMicOn);
-                    onShowToast(isMicOn ? 'Mikrofon sessize alındı' : 'Mikrofon açıldı 🎙️');
-                  }}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-full font-label-sm text-xs font-medium transition-transform active:scale-95 cursor-pointer ${
-                    isMicOn
-                      ? 'bg-[#62f9ee]/20 text-[#62f9ee] shadow-[0_0_8px_rgba(98,249,238,0.25)]'
-                      : 'bg-[#292a2e] text-[#bacac7]'
-                  }`}
-                >
-                  <span
-                    className={`material-symbols-outlined text-[16px] ${
-                      isMicOn ? 'animate-pulse' : ''
-                    }`}
-                  >
-                    {isMicOn ? 'mic' : 'mic_off'}
-                  </span>
-                  <span>{isMicOn ? 'Mikrofon Açık' : 'Sessiz'}</span>
-                </button>
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#bacac7]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#62f9ee]"></span>
+                  Canlı Tepkiler
+                </span>
 
                 <div className="flex items-center gap-1.5">
                   {['🍿', '🔥', '❤️', '🚀', '😮'].map((emoji) => (
@@ -1710,6 +1799,11 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
                           {participant.isHost && (
                             <span className="px-1.5 py-0.5 rounded bg-[#7701d0] text-[#dcb8ff] text-[10px] font-bold shrink-0">
                               HOST
+                            </span>
+                          )}
+                          {!participant.isHost && participant.roleBadge === 'Misafir' && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#292a2e] text-[#bacac7] text-[10px] font-semibold shrink-0">
+                              MİSAFİR
                             </span>
                           )}
                         </div>
@@ -1904,6 +1998,7 @@ export const LiveRoomScreen: React.FC<LiveRoomScreenProps> = ({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };

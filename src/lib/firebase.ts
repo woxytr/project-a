@@ -8,18 +8,94 @@ import {
   signOut,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signInAnonymously,
   updateProfile
 } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import defaultFirebaseConfig from '../../firebase-applet-config.json';
+
+export interface ResolvedFirebaseConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+  firestoreDatabaseId?: string;
+}
+
+export function resolveFirebaseConfig(
+  envVars: Partial<ImportMetaEnv>,
+  fallback: ResolvedFirebaseConfig
+): { config: ResolvedFirebaseConfig; source: 'env' | 'default' } {
+  const readTrimmed = (value?: string) => (typeof value === 'string' ? value.trim() : '');
+
+  const apiKey = readTrimmed(envVars.VITE_FIREBASE_API_KEY);
+  const projectId = readTrimmed(envVars.VITE_FIREBASE_PROJECT_ID);
+
+  if (apiKey && projectId) {
+    const authDomain = readTrimmed(envVars.VITE_FIREBASE_AUTH_DOMAIN) || `${projectId}.firebaseapp.com`;
+    const storageBucket =
+      readTrimmed(envVars.VITE_FIREBASE_STORAGE_BUCKET) || `${projectId}.firebasestorage.app`;
+    const messagingSenderId = readTrimmed(envVars.VITE_FIREBASE_MESSAGING_SENDER_ID);
+    const appId = readTrimmed(envVars.VITE_FIREBASE_APP_ID);
+    const firestoreDatabaseId = readTrimmed(envVars.VITE_FIREBASE_FIRESTORE_DATABASE_ID) || '(default)';
+
+    if (!appId) {
+      console.warn(
+        'Firebase .env config is active, but VITE_FIREBASE_APP_ID is empty. Some Firebase services may require it.'
+      );
+    }
+
+    return {
+      source: 'env',
+      config: {
+        apiKey,
+        authDomain,
+        projectId,
+        storageBucket,
+        messagingSenderId,
+        appId,
+        firestoreDatabaseId
+      }
+    };
+  }
+
+  if (apiKey || projectId) {
+    console.warn(
+      'Partial Firebase .env configuration detected (both VITE_FIREBASE_API_KEY and VITE_FIREBASE_PROJECT_ID are required). Falling back to firebase-applet-config.json.'
+    );
+  }
+
+  return { source: 'default', config: fallback };
+}
+
+const resolvedFirebase = resolveFirebaseConfig(import.meta.env, defaultFirebaseConfig);
+const firebaseConfig = resolvedFirebase.config;
+
+export const firebaseConfigSource: 'env' | 'default' = resolvedFirebase.source;
+export const activeFirebaseProjectId: string = firebaseConfig.projectId;
 
 // Initialize Firebase App
 const app = initializeApp(firebaseConfig);
 
-// CRITICAL: Must pass firebaseConfig.firestoreDatabaseId to getFirestore
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Pass firestoreDatabaseId when configured
+export const db =
+  firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
+    ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+    : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+export const signInAsGuest = async () => {
+  try {
+    const result = await signInAnonymously(auth);
+    return result.user;
+  } catch (error) {
+    console.warn('Anonymous Sign In Error:', error);
+    return null;
+  }
+};
 
 // Complete any pending redirect sign-in from standalone mobile PWA mode
 getRedirectResult(auth).catch((error) => {
@@ -128,10 +204,10 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Test Connection on boot
+// Test Connection on boot against a publicly readable room document path
 export async function testConnection() {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'rooms', 'bbb-live'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.warn("Please check your Firebase configuration or internet connection.");

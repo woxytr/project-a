@@ -12,18 +12,27 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isRegisteredUser() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return isRegisteredUser() && request.auth.uid == userId;
     }
 
     function isValidId(id) {
       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    // User profiles
+    function isRoomHost(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid;
+    }
+
+    // User profiles (registered users only; no public/anonymous enumeration)
     match /users/{userId} {
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
+      allow get: if isOwner(userId);
+      allow list: if false;
       allow create: if isOwner(userId) && isValidId(userId);
       allow update: if isOwner(userId);
       allow delete: if isOwner(userId);
@@ -47,10 +56,7 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewersCount', 'progressPercent', 'currentTimeSec', 'currentTime', 'timecode', 'isPlaying', 'mediaUrl', 'videoUrl', 'coverImage', 'tag', 'title', 'updatedAt', 'updatedBy'])
         )
       );
-      allow delete: if isSignedIn() && (
-        resource.data.hostId == request.auth.uid ||
-        resource.data.hostId == 'anon-host'
-      );
+      allow delete: if isSignedIn() && resource.data.hostId == request.auth.uid;
 
       // Real-time messages subcollection
       match /messages/{messageId} {
@@ -58,7 +64,7 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(messageId) && request.resource.data.userId == request.auth.uid;
         allow update, delete: if isSignedIn() && (
           resource.data.userId == request.auth.uid ||
-          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          isRoomHost(roomId)
         );
       }
 
@@ -68,7 +74,7 @@ service cloud.firestore {
         allow create, update: if isSignedIn() && isValidId(participantId) && participantId == request.auth.uid;
         allow delete: if isSignedIn() && (
           participantId == request.auth.uid ||
-          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          isRoomHost(roomId)
         );
       }
 
@@ -78,7 +84,17 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(itemId) && request.resource.data.addedByUserId == request.auth.uid;
         allow update, delete: if isSignedIn() && (
           resource.data.addedByUserId == request.auth.uid ||
-          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          isRoomHost(roomId)
+        );
+      }
+
+      // Live emoji reactions subcollection
+      match /reactions/{reactionId} {
+        allow read: if true;
+        allow create: if isSignedIn() && isValidId(reactionId) && request.resource.data.userId == request.auth.uid;
+        allow delete: if isSignedIn() && (
+          resource.data.userId == request.auth.uid ||
+          isRoomHost(roomId)
         );
       }
     }

@@ -43,10 +43,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onShowToast }) => {
       case 'auth/popup-closed-by-user':
         return 'Google giriş penceresi kapatıldı.';
       case 'auth/operation-not-allowed':
-        return 'E-posta/Şifre ile giriş Firebase Console üzerinde etkinleştirilmelidir.';
+        return 'Bu giriş yöntemi Firebase Console üzerinde etkinleştirilmelidir.';
+      case 'auth/unauthorized-domain':
+        return 'Bu alan adı Firebase Authentication yetkili alan adları listesinde değil.';
+      case 'auth/network-request-failed':
+        return 'Ağ bağlantısı kurulamadı. İnternet bağlantınızı kontrol edin.';
+      case 'auth/too-many-requests':
+        return 'Çok fazla başarısız deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.';
       default:
         return err?.message || 'Bir hata oluştu. Lütfen tekrar deneyin.';
     }
+  };
+
+  const handleClose = () => {
+    setPassword('');
+    setErrorMessage(null);
+    closeAuthModal();
   };
 
   const handleSignIn = async (e: React.FormEvent) => {
@@ -62,7 +74,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onShowToast }) => {
     try {
       await loginWithEmail(email.trim(), password);
       onShowToast('Başarıyla giriş yapıldı! Hoş geldin 🎬');
-      closeAuthModal();
+      handleClose();
     } catch (err: any) {
       setErrorMessage(getFriendlyErrorMessage(err));
     } finally {
@@ -88,7 +100,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onShowToast }) => {
     try {
       await registerWithEmail(email.trim(), password, displayName.trim(), username.trim());
       onShowToast('Hesabınız oluşturuldu ve Firestore\'a kaydedildi! Hoş geldin 🍿');
-      closeAuthModal();
+      handleClose();
     } catch (err: any) {
       setErrorMessage(getFriendlyErrorMessage(err));
     } finally {
@@ -100,9 +112,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onShowToast }) => {
     setErrorMessage(null);
     setIsLoading(true);
     try {
-      await login();
-      onShowToast('Google ile başarıyla giriş yapıldı! 🎉');
-      closeAuthModal();
+      const signedInUser = await login();
+      if (signedInUser) {
+        onShowToast('Google ile başarıyla giriş yapıldı! 🎉');
+        handleClose();
+      }
     } catch (err: any) {
       setErrorMessage(getFriendlyErrorMessage(err));
     } finally {
@@ -143,7 +157,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onShowToast }) => {
             </div>
           </div>
           <button
-            onClick={closeAuthModal}
+            onClick={handleClose}
             className="w-8 h-8 rounded-full bg-[#292a2e] flex items-center justify-center text-[#bacac7] hover:text-white transition-colors active:scale-90"
             type="button"
             aria-label="Kapat"

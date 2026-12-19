@@ -32,7 +32,7 @@ export interface ChatMessage {
   id: string;
   userId: string;
   userName: string;
-  userRole?: 'HOST' | 'Üye' | 'Top Speaker';
+  userRole?: 'HOST' | 'Üye' | 'Misafir' | 'Top Speaker';
   timecode: string;
   createdAtLabel?: string;
   text: string;
