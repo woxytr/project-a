@@ -17,6 +17,16 @@
         "totalHoursWatched": { "type": "string", "description": "Total watched hours formatted (e.g. 342s)" },
         "roomsManaged": { "type": "number", "description": "Number of hosted rooms" },
         "friendsCount": { "type": "number", "description": "Total friend count" },
+        "bookmarkedRoomIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Bookmarked watch room IDs"
+        },
+        "deletedRoomIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Deleted room IDs hidden for this user"
+        },
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
       },
@@ -54,6 +64,8 @@
         "currentTime": { "type": "number", "description": "Synchronized playback time in seconds" },
         "updatedBy": { "type": "string", "description": "UID of user who last updated playback" },
         "isLive": { "type": "boolean", "description": "Whether party is active" },
+        "imdbRating": { "type": "number", "description": "Optional IMDb rating of the featured movie" },
+        "imdbId": { "type": "string", "description": "Optional IMDb title identifier (e.g. tt0012349)" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Room creation timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Last updated timestamp" }
       },
@@ -110,6 +122,21 @@
       },
       "required": ["id", "roomId", "userId", "text"]
     },
+    "RoomReaction": {
+      "title": "RoomReaction",
+      "description": "Real-time floating emoji reaction in a watch party room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique reaction ID" },
+        "roomId": { "type": "string", "description": "Associated watch party room ID" },
+        "userId": { "type": "string", "description": "Sender user UID" },
+        "userName": { "type": "string", "description": "Sender display name" },
+        "emoji": { "type": "string", "description": "Reaction emoji character" },
+        "createdAtMs": { "type": "number", "description": "Client timestamp in ms" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["id", "roomId", "userId", "emoji"]
+    },
     "SessionArchive": {
       "title": "SessionArchive",
       "description": "Historical record and analytics of a completed watch party session.",
@@ -151,6 +178,10 @@
     "/rooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Real-time room chat messages and event stream."
+    },
+    "/rooms/{roomId}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/RoomReaction" },
+      "description": "Real-time room emoji reactions."
     },
     "/rooms/{roomId}/participants/{participantId}": {
       "schema": { "$ref": "#/entities/RoomParticipant" },

@@ -1,30 +1,65 @@
 import React, { useState } from 'react';
 import { OPEN_SESSION_ARCHIVE } from '../data/mockData';
+import { useFirebase } from '../context/FirebaseContext';
+import {
+  copyTextToClipboard,
+  formatSeconds,
+  parseTimecodeToSeconds
+} from '../lib/youtube';
+import { Avatar } from './Avatar';
 
 interface SessionDetailsScreenProps {
   sessionId?: string;
   onClose: () => void;
-  onRestartSession: (roomId: string) => void;
+  onRestartSession: (roomId: string, initialSeekSec?: number) => void;
   onShowToast: (message: string) => void;
 }
 
 export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
-  sessionId: _sessionId,
+  sessionId,
   onClose,
   onRestartSession,
   onShowToast
 }) => {
-  const archive = OPEN_SESSION_ARCHIVE;
+  const { sessionArchives } = useFirebase();
+  const archive =
+    sessionArchives.find((s) => s.id === sessionId) ||
+    sessionArchives[0] ||
+    OPEN_SESSION_ARCHIVE;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'emoji' | 'pinned'>('all');
   const [previewScene, setPreviewScene] = useState<string | null>(null);
 
+  const targetRoomId = archive.roomId || 'tears-of-steel';
+  const totalDurationSec = Math.max(60, (archive.stats.durationMinutes || 10) * 60);
+  const peakSec = parseTimecodeToSeconds(archive.stats.peakTimecode);
+  const heatmapLabels = [
+    formatSeconds(0),
+    formatSeconds(Math.round(totalDurationSec * 0.25)),
+    archive.stats.peakTimecode || formatSeconds(Math.round(totalDurationSec * 0.5)),
+    formatSeconds(Math.round(totalDurationSec * 0.75)),
+    formatSeconds(totalDurationSec)
+  ];
+
   const filteredMessages = archive.messages.filter((msg) => {
-    if (msg.isSystem) return true;
-    if (activeFilter === 'emoji' && !msg.text.match(/[\u{1F300}-\u{1F9FF}]/u) && !msg.reactions) {
+    if (msg.isSystem) {
+      // Hide system messages when emoji or pinned filter is active
+      if (activeFilter !== 'all') return false;
+      if (searchQuery.trim()) {
+        return msg.text.toLowerCase().includes(searchQuery.toLowerCase());
+      }
+      return true;
+    }
+
+    if (
+      activeFilter === 'emoji' &&
+      !msg.text.match(/[\u{1F300}-\u{1FAFF}]/u) &&
+      (!msg.reactions || msg.reactions.length === 0)
+    ) {
       return false;
     }
-    if (activeFilter === 'pinned' && !msg.isPinned) {
+    if (activeFilter === 'pinned' && !msg.isPinned && !msg.peakMoment) {
       return false;
     }
     if (searchQuery.trim()) {
@@ -55,30 +90,34 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
     onShowToast('Sohbet dökümü TXT olarak indirildi! 📥');
   };
 
-  const handleShareSummary = () => {
+  const handleShareSummary = async () => {
+    const summaryText = `${archive.title} izleme partimiz %${archive.stats.syncScorePercent} senkronla tamamlandı! Süre: ${archive.stats.durationMinutes} dk, Katılımcı: ${archive.stats.participantsCount} kişi.`;
     if (navigator.share) {
       navigator
         .share({
           title: `WatchWith - ${archive.title} Oturum Özeti`,
-          text: `${archive.title} izleme partimiz kusursuz senkronla tamamlandı! Süre: 164 dk, Katılımcı: 4 kişi.`,
+          text: summaryText,
           url: window.location.href
         })
         .catch(() => {});
     } else {
-      navigator.clipboard?.writeText(
-        `WatchWith - ${archive.title} Oturum Özeti: 164 dk ortak izleme, %99.8 senkron skoru!`
-      );
+      await copyTextToClipboard(`WatchWith - ${summaryText}`);
       onShowToast('Oturum özeti panoya kopyalandı! 📋');
     }
   };
 
   const handleJumpToScene = (timecode: string) => {
     setPreviewScene(timecode);
-    onShowToast(`Sahneye atlandı: ${timecode} (Kusursuz Senkron)`);
+    onShowToast(`Sahne seçildi: ${timecode} — Oynatıcıda açabilirsiniz.`);
+  };
+
+  const handleOpenAtPreviewScene = () => {
+    const seekSec = previewScene ? parseTimecodeToSeconds(previewScene) : peakSec;
+    onRestartSession(targetRoomId, seekSec);
   };
 
   return (
-    <div className="flex flex-col relative w-full min-h-screen px-4 pt-16 pb-12 bg-[#121317] max-w-2xl mx-auto selection:bg-[#62f9ee] selection:text-[#00716b]">
+    <div className="flex flex-col relative w-full min-h-screen px-4 pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(2.5rem+env(safe-area-inset-bottom))] bg-[#121317] max-w-2xl mx-auto selection:bg-[#62f9ee] selection:text-[#00716b]">
       <div className="relative w-full rounded-3xl bg-[#1a1b20] shadow-[0_20px_50px_rgba(0,0,0,0.8)] overflow-hidden border border-[#343439]/50">
         {/* Ambient Backdrop Glows */}
         <div className="absolute -top-24 -left-20 w-64 h-64 bg-[#7701d0]/20 rounded-full blur-[80px] pointer-events-none"></div>
@@ -87,27 +126,27 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
         {/* Sheet Grab Handle & Top Bar */}
         <div className="pt-3 px-4 flex flex-col items-center">
           <div className="w-12 h-1.5 rounded-full bg-[#343439]"></div>
-          <div className="w-full flex items-center justify-between mt-3 pb-2">
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#292a2e]">
+          <div className="w-full flex items-center justify-between gap-2 mt-3 pb-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#292a2e] min-w-0">
                 <span
-                  className="material-symbols-outlined text-[#3cdcd1] text-[15px]"
+                  className="material-symbols-outlined text-[#3cdcd1] text-[15px] shrink-0"
                   style={{ fontVariationSettings: "'FILL' 1" }}
                 >
                   history
                 </span>
-                <span className="font-label-sm text-[11px] text-[#e3e2e8] uppercase tracking-wider">
+                <span className="font-label-sm text-[11px] text-[#e3e2e8] uppercase tracking-wider truncate">
                   {archive.dateText}
                 </span>
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#7701d0]/30 text-[#dcb8ff] font-label-sm text-[10px] font-semibold">
+              <span className="px-2 py-0.5 rounded-full bg-[#7701d0]/30 text-[#dcb8ff] font-label-sm text-[10px] font-semibold shrink-0">
                 Kayıtlı
               </span>
             </div>
             <button
               aria-label="Pencereyi Kapat"
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-[#1f1f24] flex items-center justify-center text-[#e3e2e8] hover:text-[#3cdcd1] hover:bg-[#343439] transition-colors"
+              className="min-w-[40px] min-h-[40px] w-10 h-10 shrink-0 rounded-full bg-[#1f1f24] flex items-center justify-center text-[#e3e2e8] hover:text-[#3cdcd1] hover:bg-[#343439] active:scale-95 transition-all cursor-pointer"
             >
               <span className="material-symbols-outlined text-[20px]">close</span>
             </button>
@@ -136,7 +175,10 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 <div className="flex items-center gap-1.5 flex-wrap mb-1">
                   {archive.isHostManaged && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7701d0] text-[#dcb7ff] font-label-sm text-[10px] font-bold">
-                      <span className="material-symbols-outlined text-[12px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                      <span
+                        className="material-symbols-outlined text-[12px]"
+                        style={{ fontVariationSettings: "'FILL' 1" }}
+                      >
                         crown
                       </span>
                       Sen Yönettin
@@ -165,7 +207,10 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-[#343439] overflow-hidden">
-                  <div className="h-full rounded-full bg-gradient-to-r from-[#7701d0] via-[#3cdcd1] to-[#62f9ee] w-full shadow-[0_0_8px_rgba(60,220,209,0.7)]"></div>
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#7701d0] via-[#3cdcd1] to-[#62f9ee] shadow-[0_0_8px_rgba(60,220,209,0.7)]"
+                    style={{ width: `${Math.min(100, Math.max(5, archive.completionPercent))}%` }}
+                  ></div>
                 </div>
               </div>
             </div>
@@ -188,7 +233,6 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              {/* Metrik 1: Birlikte Süre */}
               <div className="rounded-2xl bg-[#1f1f24] p-3.5 flex flex-col justify-between border border-[#343439]/30">
                 <div className="flex items-center justify-between text-[#bacac7]">
                   <span className="font-label-sm text-[11px] uppercase tracking-wide">
@@ -209,7 +253,6 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </div>
               </div>
 
-              {/* Metrik 2: Katılımcı */}
               <div className="rounded-2xl bg-[#1f1f24] p-3.5 flex flex-col justify-between border border-[#343439]/30">
                 <div className="flex items-center justify-between text-[#bacac7]">
                   <span className="font-label-sm text-[11px] uppercase tracking-wide">
@@ -237,7 +280,6 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </div>
               </div>
 
-              {/* Metrik 3: Senkron Başarısı */}
               <div className="rounded-2xl bg-[#1f1f24] p-3.5 flex flex-col justify-between border border-[#343439]/30">
                 <div className="flex items-center justify-between text-[#bacac7]">
                   <span className="font-label-sm text-[11px] uppercase tracking-wide">
@@ -257,7 +299,6 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </div>
               </div>
 
-              {/* Metrik 4: Etkileşim */}
               <div className="rounded-2xl bg-[#1f1f24] p-3.5 flex flex-col justify-between border border-[#343439]/30">
                 <div className="flex items-center justify-between text-[#bacac7]">
                   <span className="font-label-sm text-[11px] uppercase tracking-wide">
@@ -279,9 +320,9 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
               </div>
             </div>
 
-            {/* Isı Haritası / Reaksiyon Tepe Noktası Grafiği */}
+            {/* Reaksiyon Yoğunluk Eğrisi (Dynamic Time Labels) */}
             <div className="rounded-2xl bg-[#1f1f24] p-3.5 flex flex-col gap-2.5 border border-[#343439]/30">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-1.5">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[#dec74a] text-[16px]">
                     local_fire_department
@@ -298,7 +339,6 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </div>
               </div>
 
-              {/* Mini Isı Çizelgesi */}
               <div className="w-full bg-[#0d0e12] rounded-xl p-3 flex flex-col gap-2">
                 <div className="relative w-full h-14 flex items-end justify-between gap-1 pt-2">
                   <div className="w-full bg-[#343439]/40 rounded-t h-[18%]"></div>
@@ -310,11 +350,10 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                   <div className="w-full bg-[#7701d0] rounded-t h-[48%]"></div>
                   <div className="w-full bg-[#3cdcd1]/70 rounded-t h-[75%]"></div>
 
-                  {/* PEAK SPOT */}
                   <div
                     onClick={() => handleJumpToScene(archive.stats.peakTimecode)}
                     className="relative w-full bg-[#62f9ee] rounded-t h-[100%] shadow-[0_0_12px_rgba(98,249,238,0.8)] cursor-pointer hover:scale-105 transition-transform"
-                    title="01:24:10 sahnesine zıpla"
+                    title={`${archive.stats.peakTimecode} sahnesine zıpla`}
                   >
                     <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-timecode font-bold text-[#3cdcd1] whitespace-nowrap">
                       🔥 {archive.stats.peakReactions}
@@ -330,22 +369,22 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between font-timecode text-[10px] text-[#bacac7] px-1 border-t border-[#343439]/30 pt-1.5">
-                  <span>00:00</span>
-                  <span>00:45</span>
+                  <span>{heatmapLabels[0]}</span>
+                  <span>{heatmapLabels[1]}</span>
                   <span
                     onClick={() => handleJumpToScene(archive.stats.peakTimecode)}
                     className="text-[#3cdcd1] font-bold cursor-pointer hover:underline"
                   >
-                    01:24 (Müzik Girişi)
+                    {heatmapLabels[2]} (Tepe)
                   </span>
-                  <span>02:10</span>
-                  <span>02:44</span>
+                  <span>{heatmapLabels[3]}</span>
+                  <span>{heatmapLabels[4]}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* 2. Katılımcı Etkileşim & Liderlik Özeti (Oda Liderleri) */}
+          {/* 2. Oda Liderleri */}
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between px-0.5">
               <div className="flex items-center gap-2">
@@ -354,22 +393,27 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </span>
                 <h3 className="font-headline-sm text-base font-bold text-white">Oda Liderleri</h3>
               </div>
-              <span className="font-label-sm text-xs text-[#bacac7]">3 Öne Çıkan</span>
+              <span className="font-label-sm text-xs text-[#bacac7]">
+                {archive.leaders.length} Öne Çıkan
+              </span>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
-              {archive.leaders.map((leader, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-2xl bg-[#1f1f24] p-3 flex flex-col items-center text-center relative overflow-hidden border border-[#343439]/30"
-                >
-                  <div className={`absolute top-0 inset-x-0 h-1 ${leader.borderTopColor}`}></div>
+              {archive.leaders.map((leader, idx) => {
+                const isHexColor = Boolean(leader.borderTopColor?.startsWith('#'));
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-2xl bg-[#1f1f24] p-3 flex flex-col items-center text-center relative overflow-hidden border border-[#343439]/30"
+                  >
+                    <div
+                      className={`absolute top-0 inset-x-0 h-1 ${
+                        isHexColor ? '' : leader.borderTopColor || 'bg-[#62f9ee]'
+                      }`}
+                      style={isHexColor ? { backgroundColor: leader.borderTopColor } : undefined}
+                    ></div>
                   <div className="relative w-11 h-11 rounded-full p-0.5 bg-gradient-to-tr from-[#3cdcd1] to-[#7701d0] mb-2 mt-1">
-                    <img
-                      src={leader.avatar}
-                      alt={leader.name}
-                      className="w-full h-full rounded-full object-cover"
-                    />
+                    <Avatar src={leader.avatar} name={leader.name} size="full" />
                     <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#292a2e] text-[11px] flex items-center justify-center">
                       {leader.badgeEmoji}
                     </span>
@@ -383,8 +427,9 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                   <span className="font-timecode text-[10px] text-[#bacac7] mt-1">
                     {leader.stat}
                   </span>
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -398,18 +443,17 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </h3>
               </div>
               <span className="font-label-sm text-xs text-[#bacac7]">
-                {archive.messages.length} Kayıt
+                {filteredMessages.length} / {archive.messages.length} Kayıt
               </span>
             </div>
 
-            {/* Arama ve Filtreleme */}
             <div className="flex flex-col gap-2">
               <div className="relative w-full">
                 <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[#bacac7] text-[18px]">
                   search
                 </span>
                 <input
-                  className="w-full h-10 pl-10 pr-4 rounded-full bg-[#1f1f24] text-white placeholder:text-[#bacac7] font-body-sm text-xs focus:outline-none focus:ring-1 focus:ring-[#3cdcd1] transition-all border border-[#343439]/40"
+                  className="w-full h-11 pl-10 pr-4 rounded-full bg-[#1f1f24] text-white placeholder:text-[#bacac7] font-body-sm text-base sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#3cdcd1] transition-all border border-[#343439]/40"
                   placeholder="Sohbet veya zaman damgası ara..."
                   type="text"
                   value={searchQuery}
@@ -417,11 +461,10 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 />
               </div>
 
-              {/* Filtre Hapları */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                 <button
                   onClick={() => setActiveFilter('all')}
-                  className={`px-3 py-1 rounded-full font-label-sm text-xs whitespace-nowrap transition-all ${
+                  className={`px-3 py-1 rounded-full font-label-sm text-xs whitespace-nowrap transition-all cursor-pointer ${
                     activeFilter === 'all'
                       ? 'bg-[#62f9ee] text-[#003734] font-bold shadow-[0_0_10px_rgba(98,249,238,0.3)]'
                       : 'bg-[#1f1f24] text-[#bacac7] hover:text-white'
@@ -431,7 +474,7 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </button>
                 <button
                   onClick={() => setActiveFilter('emoji')}
-                  className={`px-3 py-1 rounded-full font-label-sm text-xs whitespace-nowrap transition-all flex items-center gap-1 ${
+                  className={`px-3 py-1 rounded-full font-label-sm text-xs whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${
                     activeFilter === 'emoji'
                       ? 'bg-[#62f9ee] text-[#003734] font-bold'
                       : 'bg-[#1f1f24] text-[#bacac7] hover:text-white'
@@ -442,170 +485,206 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
                 </button>
                 <button
                   onClick={() => setActiveFilter('pinned')}
-                  className={`px-3 py-1 rounded-full font-label-sm text-xs whitespace-nowrap transition-all flex items-center gap-1 ${
+                  className={`px-3 py-1 rounded-full font-label-sm text-xs whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${
                     activeFilter === 'pinned'
                       ? 'bg-[#62f9ee] text-[#003734] font-bold'
                       : 'bg-[#1f1f24] text-[#bacac7] hover:text-white'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[13px] text-[#fce363]">push_pin</span>
+                  <span className="material-symbols-outlined text-[13px] text-[#fce363]">
+                    push_pin
+                  </span>
                   <span>Önemli Anlar</span>
                 </button>
               </div>
 
-              {/* Informative Tip */}
               <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#292a2e]/60 border border-[#343439]/30 text-[#bacac7] text-[11px]">
                 <div className="flex items-center gap-1.5 text-[#3cdcd1]">
-                  <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                  <span
+                    className="material-symbols-outlined text-[15px]"
+                    style={{ fontVariationSettings: "'FILL' 1" }}
+                  >
                     play_circle
                   </span>
                   <span className="font-medium">Zaman damgasına dokun &amp; sahneye atla</span>
                 </div>
-                <span className="text-[10px] text-[#bacac7]/70 uppercase tracking-wider">Senkronize</span>
+                <span className="text-[10px] text-[#bacac7]/70 uppercase tracking-wider">
+                  Senkronize
+                </span>
               </div>
             </div>
 
             {/* Chat Feed */}
             <div className="flex flex-col gap-2 rounded-2xl bg-[#1f1f24] p-3 max-h-72 overflow-y-auto border border-[#343439]/30">
-              {filteredMessages.map((msg) => {
-                if (msg.isSystem) {
-                  return (
-                    <div
-                      key={msg.id}
-                      className="my-1 py-1.5 px-3 rounded-xl bg-[#343439]/60 flex items-center gap-2 text-center justify-center"
-                    >
-                      <span className="material-symbols-outlined text-[#3cdcd1] text-[15px]">verified</span>
-                      <span className="font-body-sm text-[11px] text-[#bacac7]">{msg.text}</span>
-                    </div>
-                  );
-                }
+              {filteredMessages.length === 0 ? (
+                <div className="py-6 text-center text-xs text-[#859491]">
+                  Seçili filtreye uyan sohbet mesajı bulunamadı.
+                </div>
+              ) : (
+                filteredMessages.map((msg) => {
+                  if (msg.isSystem) {
+                    return (
+                      <div
+                        key={msg.id}
+                        className="my-1 py-1.5 px-3 rounded-xl bg-[#343439]/60 flex items-center gap-2 text-center justify-center"
+                      >
+                        <span className="material-symbols-outlined text-[#3cdcd1] text-[15px]">
+                          verified
+                        </span>
+                        <span className="font-body-sm text-[11px] text-[#bacac7]">{msg.text}</span>
+                      </div>
+                    );
+                  }
 
-                if (msg.peakMoment) {
+                  if (msg.peakMoment || msg.isPinned) {
+                    return (
+                      <div
+                        key={msg.id}
+                        className="flex flex-col gap-2 rounded-xl p-3 bg-[#7701d0]/20 border border-[#7701d0]/40 shadow-[0_0_15px_rgba(119,1,208,0.25)]"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="material-symbols-outlined text-[#fce363] text-[15px]"
+                              style={{ fontVariationSettings: "'FILL' 1" }}
+                            >
+                              push_pin
+                            </span>
+                            <span className="font-label-md text-xs font-bold text-[#fce363]">
+                              {msg.userName}
+                            </span>
+                            {msg.userRole && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#fce363] text-[#393000] font-label-sm text-[9px] font-bold">
+                                {msg.userRole}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {msg.peakMoment && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#62f9ee]/20 text-[#3cdcd1] font-timecode text-[10px] font-bold">
+                                Tepe Anı
+                              </span>
+                            )}
+                            <button
+                              onClick={() => handleJumpToScene(msg.timecode)}
+                              className="group inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#292a2e] hover:bg-[#62f9ee]/20 text-[#bacac7] hover:text-[#3cdcd1] transition-all cursor-pointer"
+                            >
+                              <span
+                                className="material-symbols-outlined text-[13px] text-[#3cdcd1]"
+                                style={{ fontVariationSettings: "'FILL' 1" }}
+                              >
+                                play_arrow
+                              </span>
+                              <span className="font-timecode text-[11px] font-bold text-[#3cdcd1]">
+                                {msg.timecode}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                        <p className="font-body-md text-xs text-white font-medium">{msg.text}</p>
+                        {msg.reactions && (
+                          <div className="flex items-center gap-2 pt-1">
+                            {msg.reactions.map((r, i) => (
+                              <div
+                                key={i}
+                                className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#292a2e] text-white text-xs"
+                              >
+                                <span>{r.emoji}</span>
+                                <span className="font-bold text-[#3cdcd1]">{r.count}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <button
+                          onClick={() =>
+                            onRestartSession(targetRoomId, parseTimecodeToSeconds(msg.timecode))
+                          }
+                          className="w-full mt-1 py-1.5 px-3 rounded-lg bg-[#292a2e]/80 hover:bg-[#62f9ee]/20 border border-[#343439]/30 flex items-center justify-center gap-1.5 text-[#3cdcd1] hover:text-white text-xs font-semibold transition-all cursor-pointer"
+                        >
+                          <span
+                            className="material-symbols-outlined text-[15px]"
+                            style={{ fontVariationSettings: "'FILL' 1" }}
+                          >
+                            play_circle
+                          </span>
+                          <span>Bu Sahneyi Oynatıcıda Aç ({msg.timecode})</span>
+                          <span className="material-symbols-outlined text-[13px]">
+                            arrow_forward
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  }
+
                   return (
                     <div
                       key={msg.id}
-                      className="flex flex-col gap-2 rounded-xl p-3 bg-[#7701d0]/20 border border-[#7701d0]/40 shadow-[0_0_15px_rgba(119,1,208,0.25)]"
+                      className="flex flex-col gap-1 rounded-xl p-2.5 bg-[#1a1b20] border border-[#343439]/20"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5">
-                          <span
-                            className="material-symbols-outlined text-[#fce363] text-[15px]"
-                            style={{ fontVariationSettings: "'FILL' 1" }}
-                          >
-                            push_pin
-                          </span>
-                          <span className="font-label-md text-xs font-bold text-[#fce363]">
+                          <span className="font-label-md text-xs font-semibold text-[#3cdcd1]">
                             {msg.userName}
                           </span>
-                          <span className="px-1.5 py-0.2 rounded bg-[#fce363] text-[#393000] font-label-sm text-[9px] font-bold">
-                            HOST
-                          </span>
+                          {msg.userRole && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#343439] text-[#bacac7] font-label-sm text-[9px]">
+                              {msg.userRole}
+                            </span>
+                          )}
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-1.5 py-0.5 rounded bg-[#62f9ee]/20 text-[#3cdcd1] font-timecode text-[10px] font-bold">
-                            Tepe Anı
-                          </span>
-                          <button
-                            onClick={() => handleJumpToScene(msg.timecode)}
-                            className="group inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#292a2e] hover:bg-[#62f9ee]/20 text-[#bacac7] hover:text-[#3cdcd1] transition-all"
+                        <button
+                          onClick={() => handleJumpToScene(msg.timecode)}
+                          className="group inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#343439]/60 hover:bg-[#62f9ee]/20 text-[#bacac7] hover:text-[#3cdcd1] transition-all cursor-pointer"
+                        >
+                          <span
+                            className="material-symbols-outlined text-[13px] text-[#3cdcd1]"
+                            style={{ fontVariationSettings: "'FILL' 1" }}
                           >
-                            <span className="material-symbols-outlined text-[13px] text-[#3cdcd1]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                              play_arrow
-                            </span>
-                            <span className="font-timecode text-[11px] font-bold text-[#3cdcd1]">
-                              {msg.timecode}
-                            </span>
-                          </button>
-                        </div>
+                            play_arrow
+                          </span>
+                          <span className="font-timecode text-[11px] font-medium">
+                            {msg.timecode}
+                          </span>
+                        </button>
                       </div>
-                      <p className="font-body-md text-xs text-white font-medium">{msg.text}</p>
-                      {msg.reactions && (
-                        <div className="flex items-center gap-2 pt-1">
-                          {msg.reactions.map((r, i) => (
-                            <div
-                              key={i}
-                              className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#292a2e] text-white text-xs"
-                            >
-                              <span>{r.emoji}</span>
-                              <span className="font-bold text-[#3cdcd1]">{r.count}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      <button
-                        onClick={() => handleJumpToScene(msg.timecode)}
-                        className="w-full mt-1 py-1.5 px-3 rounded-lg bg-[#292a2e]/80 hover:bg-[#62f9ee]/20 border border-[#343439]/30 flex items-center justify-center gap-1.5 text-[#3cdcd1] hover:text-white text-xs font-semibold transition-all shadow-[0_0_8px_rgba(60,220,209,0.15)]"
-                      >
-                        <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                          play_circle
-                        </span>
-                        <span>Bu Sahneyi Önizle &amp; Oynat ({msg.timecode})</span>
-                        <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
-                      </button>
+                      <p className="font-body-md text-xs text-[#e3e2e8]">{msg.text}</p>
                     </div>
                   );
-                }
-
-                return (
-                  <div
-                    key={msg.id}
-                    className="flex flex-col gap-1 rounded-xl p-2.5 bg-[#1a1b20] border border-[#343439]/20"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-label-md text-xs font-semibold text-[#3cdcd1]">
-                          {msg.userName}
-                        </span>
-                        {msg.userRole && (
-                          <span className="px-1.5 py-0.2 rounded bg-[#343439] text-[#bacac7] font-label-sm text-[9px]">
-                            {msg.userRole}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => handleJumpToScene(msg.timecode)}
-                        className="group inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#343439]/60 hover:bg-[#62f9ee]/20 text-[#bacac7] hover:text-[#3cdcd1] transition-all"
-                      >
-                        <span className="material-symbols-outlined text-[13px] text-[#3cdcd1]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                          play_arrow
-                        </span>
-                        <span className="font-timecode text-[11px] font-medium">{msg.timecode}</span>
-                      </button>
-                    </div>
-                    <p className="font-body-md text-xs text-[#e3e2e8]">{msg.text}</p>
-                  </div>
-                );
-              })}
+                })
+              )}
             </div>
           </div>
 
           {/* Jump Preview Notification if active */}
           {previewScene && (
-            <div className="p-3 rounded-xl bg-[#62f9ee]/15 border border-[#62f9ee]/40 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[#62f9ee] text-[18px] animate-pulse">
+            <div className="p-3 rounded-xl bg-[#62f9ee]/15 border border-[#62f9ee]/40 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-[#62f9ee] text-[18px] animate-pulse shrink-0">
                   smart_display
                 </span>
-                <span className="text-xs text-white">
-                  <strong>{previewScene}</strong> sahnesi önizleniyor
+                <span className="text-xs text-white truncate">
+                  <strong>{previewScene}</strong> sahnesi seçildi
                 </span>
               </div>
               <button
-                onClick={() => onRestartSession('tears-of-steel')}
-                className="px-3 py-1 rounded-full bg-[#62f9ee] text-[#003734] text-xs font-bold shadow-sm"
+                onClick={handleOpenAtPreviewScene}
+                className="px-3 py-1 rounded-full bg-[#62f9ee] text-[#003734] text-xs font-bold shadow-sm shrink-0 cursor-pointer"
               >
                 Oynatıcıda Aç
               </button>
             </div>
           )}
 
-          {/* 4. Alt Aksiyon Çubuğu (CTA Controls) */}
+          {/* 4. Alt Aksiyon Çubuğu */}
           <div className="pt-2 flex flex-col gap-2.5">
             <button
-              onClick={() => onRestartSession('tears-of-steel')}
+              onClick={() => onRestartSession(targetRoomId)}
               className="w-full h-12 py-3 px-6 rounded-full bg-gradient-to-r from-[#62f9ee] via-[#3cdcd1] to-[#7701d0] text-[#00201e] flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(60,220,209,0.35)] active:scale-[0.98] transition-transform font-bold text-sm hover:brightness-105 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+              <span
+                className="material-symbols-outlined text-[20px]"
+                style={{ fontVariationSettings: "'FILL' 1" }}
+              >
                 play_arrow
               </span>
               <span className="font-headline-sm text-sm font-bold tracking-tight">
@@ -616,16 +695,18 @@ export const SessionDetailsScreen: React.FC<SessionDetailsScreenProps> = ({
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 onClick={handleShareSummary}
-                className="h-10 px-4 rounded-full bg-[#1f1f24] hover:bg-[#292a2e] text-white flex items-center justify-center gap-2 transition-colors active:scale-[0.98] border border-[#343439]/40 text-xs font-semibold"
+                className="h-10 px-4 rounded-full bg-[#1f1f24] hover:bg-[#292a2e] text-white flex items-center justify-center gap-2 transition-colors active:scale-[0.98] border border-[#343439]/40 text-xs font-semibold cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[17px] text-[#3cdcd1]">share</span>
                 <span>Özeti Paylaş</span>
               </button>
               <button
                 onClick={handleDownloadChat}
-                className="h-10 px-4 rounded-full bg-[#1f1f24] hover:bg-[#292a2e] text-white flex items-center justify-center gap-2 transition-colors active:scale-[0.98] border border-[#343439]/40 text-xs font-semibold"
+                className="h-10 px-4 rounded-full bg-[#1f1f24] hover:bg-[#292a2e] text-white flex items-center justify-center gap-2 transition-colors active:scale-[0.98] border border-[#343439]/40 text-xs font-semibold cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[17px] text-[#dcb8ff]">download</span>
+                <span className="material-symbols-outlined text-[17px] text-[#dcb8ff]">
+                  download
+                </span>
                 <span>Sohbeti İndir</span>
               </button>
             </div>

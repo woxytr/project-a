@@ -12,31 +12,19 @@ export default defineConfig(() => {
       },
     },
     build: {
-      rolldownOptions: {
+      rollupOptions: {
         output: {
-          codeSplitting: {
-            groups: [
-              {
-                name: 'firebase-firestore',
-                test: /node_modules[\\/]@firebase[\\/]firestore/,
-                priority: 30,
-              },
-              {
-                name: 'firebase-auth',
-                test: /node_modules[\\/]@firebase[\\/]auth/,
-                priority: 25,
-              },
-              {
-                name: 'firebase-core',
-                test: /node_modules[\\/](firebase|@firebase)[\\/]/,
-                priority: 20,
-              },
-              {
-                name: 'react-vendor',
-                test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
-                priority: 15,
-              },
-            ],
+          manualChunks(id) {
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'firebase';
+            }
+            if (
+              id.includes('node_modules/react/') ||
+              id.includes('node_modules/react-dom/') ||
+              id.includes('node_modules/scheduler/')
+            ) {
+              return 'react-vendor';
+            }
           },
         },
       },

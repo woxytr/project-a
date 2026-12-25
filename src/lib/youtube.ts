@@ -9,10 +9,56 @@ export interface ParsedMediaEmbed {
   thumbnailUrl: string | null;
 }
 
+export interface MediaMetadata {
+  title?: string;
+  thumbnailUrl?: string;
+  durationSec?: number;
+}
+
 export const DEFAULT_YOUTUBE_URL = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
 export const DEFAULT_YOUTUBE_ID = 'aqz-KE-bpKQ';
 export const DEFAULT_YOUTUBE_TITLE = 'Big Buck Bunny • Açık Animasyon (4K)';
 export const DEFAULT_YOUTUBE_THUMBNAIL = `https://img.youtube.com/vi/${DEFAULT_YOUTUBE_ID}/hqdefault.jpg`;
+
+// Map known broken/404 open film IDs to their working official IDs
+const BROKEN_YOUTUBE_ID_REMAP: Record<string, string> = {
+  v0_edwYRzOY: '_cMxraX_5RE'
+};
+
+function normalizeYouTubeId(id: string): string {
+  return BROKEN_YOUTUBE_ID_REMAP[id] || id;
+}
+
+export function formatSeconds(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(Number.isFinite(totalSec) ? totalSec : 0));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return hours > 0
+    ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+    : `${pad(minutes)}:${pad(seconds)}`;
+}
+
+export function parseTimecodeToSeconds(timecode: string): number {
+  if (!timecode) return 0;
+  const cleaned = timecode.trim();
+  const parts = cleaned
+    .split(':')
+    .map((p) => Number.parseInt(p, 10))
+    .filter((n) => !Number.isNaN(n) && n >= 0);
+
+  if (parts.length === 3) {
+    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  if (parts.length === 2) {
+    return parts[0] * 60 + parts[1];
+  }
+  if (parts.length === 1) {
+    return parts[0];
+  }
+  return 0;
+}
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
@@ -51,6 +97,13 @@ export const QUICK_TEST_PRESETS = [
     icon: 'movie'
   },
   {
+    id: 'quick-sprite',
+    chipLabel: 'Sprite Fright 4K',
+    title: 'Sprite Fright • Blender Açık Kısa Film',
+    url: 'https://www.youtube.com/watch?v=_cMxraX_5RE',
+    icon: 'auto_awesome'
+  },
+  {
     id: 'quick-space',
     chipLabel: 'Doğa & Uzay 4K',
     title: 'NASA 4K Dünya & Uzay Manzaraları',
@@ -74,6 +127,15 @@ export const OPEN_YOUTUBE_PRESETS = [
     videoId: 'aqz-KE-bpKQ',
     duration: '10:34',
     addedBy: 'Blender Foundation',
+    source: 'YouTube'
+  },
+  {
+    id: 'yt-sprite',
+    title: 'Sprite Fright • Blender Açık Kısa Film (4K)',
+    url: 'https://www.youtube.com/watch?v=_cMxraX_5RE',
+    videoId: '_cMxraX_5RE',
+    duration: '10:29',
+    addedBy: 'Blender Studio',
     source: 'YouTube'
   },
   {
@@ -111,96 +173,6 @@ export const OPEN_YOUTUBE_PRESETS = [
     duration: '12:14',
     addedBy: 'Blender Foundation',
     source: 'YouTube'
-  },
-  {
-    id: 'yt-elephants-dream',
-    title: 'Elephants Dream (2006) • Açık Bilim Kurgu',
-    url: 'https://www.youtube.com/watch?v=TLkA0RELQ1g',
-    videoId: 'TLkA0RELQ1g',
-    duration: '10:53',
-    addedBy: 'Blender Foundation',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-charge',
-    title: 'Charge (2022) • 4K Açık Aksiyon Film',
-    url: 'https://www.youtube.com/watch?v=UXqq0ZvbOnk',
-    videoId: 'UXqq0ZvbOnk',
-    duration: '03:39',
-    addedBy: 'Blender Studio',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-sprite-fright',
-    title: 'Sprite Fright (2021) • Korku Komedi Animasyon',
-    url: 'https://www.youtube.com/watch?v=v0_edwYRzOY',
-    videoId: 'v0_edwYRzOY',
-    duration: '10:30',
-    addedBy: 'Blender Studio',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-wing-it',
-    title: 'Wing It! (2023) • 4K Macera Kısa Film',
-    url: 'https://www.youtube.com/watch?v=u9lj-c29dxI',
-    videoId: 'u9lj-c29dxI',
-    duration: '04:05',
-    addedBy: 'Blender Studio',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-coffee-run',
-    title: 'Coffee Run (2020) • Açık Kısa Film',
-    url: 'https://www.youtube.com/watch?v=PVGeM40dABA',
-    videoId: 'PVGeM40dABA',
-    duration: '02:55',
-    addedBy: 'Blender Studio',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-hero',
-    title: 'Hero (2018) • Grease Pencil Kısa Film',
-    url: 'https://www.youtube.com/watch?v=pKmSdY56VtY',
-    videoId: 'pKmSdY56VtY',
-    duration: '04:07',
-    addedBy: 'Blender Studio',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-glass-half',
-    title: 'Glass Half (2015) • Açık Animasyon',
-    url: 'https://www.youtube.com/watch?v=lqiN98z6Dak',
-    videoId: 'lqiN98z6Dak',
-    duration: '03:04',
-    addedBy: 'Blender Institute',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-caminandes-3',
-    title: 'Caminandes 3: Llamigos',
-    url: 'https://www.youtube.com/watch?v=SkVqJ1SGeL0',
-    videoId: 'SkVqJ1SGeL0',
-    duration: '02:30',
-    addedBy: 'Blender Studio',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-caminandes-2',
-    title: 'Caminandes 2: Gran Dillama',
-    url: 'https://www.youtube.com/watch?v=Z4C82eyhwgU',
-    videoId: 'Z4C82eyhwgU',
-    duration: '02:26',
-    addedBy: 'Blender Studio',
-    source: 'YouTube'
-  },
-  {
-    id: 'yt-caminandes-1',
-    title: 'Caminandes 1: Llama Drama',
-    url: 'https://www.youtube.com/watch?v=Zy6vBxqlapw',
-    videoId: 'Zy6vBxqlapw',
-    duration: '01:30',
-    addedBy: 'Blender Studio',
-    source: 'YouTube'
   }
 ];
 
@@ -210,7 +182,7 @@ export function extractYouTubeVideoId(input: string): string | null {
   if (!trimmed) return null;
 
   if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
-    return trimmed;
+    return normalizeYouTubeId(trimmed);
   }
 
   try {
@@ -223,7 +195,7 @@ export function extractYouTubeVideoId(input: string): string | null {
 
     if (hostname === 'youtu.be') {
       const id = parsed.pathname.split('/').filter(Boolean)[0];
-      if (id && /^[a-zA-Z0-9_-]{11}$/.test(id)) return id;
+      if (id && /^[a-zA-Z0-9_-]{11}$/.test(id)) return normalizeYouTubeId(id);
     }
 
     if (
@@ -234,7 +206,7 @@ export function extractYouTubeVideoId(input: string): string | null {
     ) {
       const vParam = parsed.searchParams.get('v');
       if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
-        return vParam;
+        return normalizeYouTubeId(vParam);
       }
 
       const pathParts = parsed.pathname.split('/').filter(Boolean);
@@ -243,7 +215,7 @@ export function extractYouTubeVideoId(input: string): string | null {
         ['embed', 'shorts', 'live', 'v'].includes(pathParts[0]) &&
         /^[a-zA-Z0-9_-]{11}$/.test(pathParts[1])
       ) {
-        return pathParts[1];
+        return normalizeYouTubeId(pathParts[1]);
       }
     }
   } catch {
@@ -253,43 +225,63 @@ export function extractYouTubeVideoId(input: string): string | null {
   const regex =
     /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
   const match = trimmed.match(regex);
-  return match ? match[1] : null;
+  return match ? normalizeYouTubeId(match[1]) : null;
 }
 
 export function getYouTubeEmbedUrl(videoId: string): string {
+  const safeId = normalizeYouTubeId(videoId);
   const origin =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
   const originParam = origin ? `&origin=${encodeURIComponent(origin)}` : '';
-  return `https://www.youtube.com/embed/${videoId}?enablejsapi=1&autoplay=1&rel=0&modestbranding=1&playsinline=1${originParam}`;
+  return `https://www.youtube.com/embed/${safeId}?enablejsapi=1&autoplay=1&fs=0&playsinline=1&rel=0&modestbranding=1${originParam}`;
 }
 
 export function getYouTubeThumbnailUrl(videoId: string): string {
-  return `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+  const safeId = normalizeYouTubeId(videoId);
+  return `https://img.youtube.com/vi/${safeId}/hqdefault.jpg`;
+}
+
+export async function fetchMediaMetadata(url: string): Promise<MediaMetadata | null> {
+  const parsed = parseMediaEmbedUrl(url);
+  if (!parsed) return null;
+
+  let endpoint = '';
+  if (parsed.provider === 'youtube') {
+    endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}&format=json`;
+  } else if (parsed.provider === 'vimeo') {
+    endpoint = `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(parsed.canonicalUrl)}`;
+  } else if (parsed.provider === 'dailymotion') {
+    endpoint = `https://www.dailymotion.com/services/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}&format=json`;
+  }
+
+  if (!endpoint) return null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(endpoint, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+
+    const json = await res.json();
+    const title = typeof json?.title === 'string' && json.title.trim() ? json.title.trim() : undefined;
+    const thumbnailUrl =
+      typeof json?.thumbnail_url === 'string' && json.thumbnail_url.trim()
+        ? json.thumbnail_url.trim()
+        : parsed.thumbnailUrl || undefined;
+    const durationSec =
+      typeof json?.duration === 'number' && json.duration > 0 ? json.duration : undefined;
+
+    if (!title && !thumbnailUrl && !durationSec) return null;
+    return { title, thumbnailUrl, durationSec };
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchMediaTitle(url: string): Promise<string | null> {
-  const parsed = parseMediaEmbedUrl(url);
-  if (!parsed) return null;
-  if (parsed.provider === 'youtube') {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 1800);
-      const res = await fetch(
-        `https://www.youtube.com/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}&format=json`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timer);
-      if (res.ok) {
-        const json = await res.json();
-        if (typeof json?.title === 'string' && json.title.trim()) {
-          return json.title.trim();
-        }
-      }
-    } catch {
-      // Fallback gracefully
-    }
-  }
-  return null;
+  const meta = await fetchMediaMetadata(url);
+  return meta?.title ?? null;
 }
 
 export function getAutoThumbnailForMediaUrl(input: string): string | null {
@@ -307,20 +299,26 @@ export function isLegacyOrInvalidCoverImage(coverImage?: string | null): boolean
     lower.includes('unsplash.com') ||
     lower.includes('interstellar') ||
     lower.includes('galaxy') ||
-    lower.includes('placeholder')
+    lower.includes('placeholder') ||
+    lower.includes('v0_edwyrzoy')
   );
 }
 
 export function resolveRoomCoverImage(
   mediaUrl?: string | null,
-  _existingCoverImage?: string | null
+  existingCoverImage?: string | null
 ): string {
-  const ytId = mediaUrl ? extractYouTubeVideoId(mediaUrl) : null;
-  if (ytId) {
-    return getYouTubeThumbnailUrl(ytId);
+  const parsed = mediaUrl ? parseMediaEmbedUrl(mediaUrl) : null;
+
+  if (parsed?.provider === 'youtube') {
+    return getYouTubeThumbnailUrl(parsed.id);
   }
 
-  const parsed = mediaUrl ? parseMediaEmbedUrl(mediaUrl) : null;
+  // Preserve valid custom cover images (e.g. Vimeo oEmbed thumbnails)
+  if (existingCoverImage && !isLegacyOrInvalidCoverImage(existingCoverImage)) {
+    return existingCoverImage.trim();
+  }
+
   if (parsed?.thumbnailUrl) {
     return parsed.thumbnailUrl;
   }
@@ -361,7 +359,11 @@ export function parseMediaEmbedUrl(input: string): ParsedMediaEmbed | null {
       let vimeoId: string | null = null;
       let vimeoHash: string | null = parsed.searchParams.get('h');
 
-      if (hostname === 'player.vimeo.com' && pathParts[0] === 'video' && /^\d+$/.test(pathParts[1] || '')) {
+      if (
+        hostname === 'player.vimeo.com' &&
+        pathParts[0] === 'video' &&
+        /^\d+$/.test(pathParts[1] || '')
+      ) {
         vimeoId = pathParts[1];
       } else {
         const numericIndex = pathParts.findIndex((seg) => /^\d+$/.test(seg));
@@ -380,8 +382,10 @@ export function parseMediaEmbedUrl(input: string): ParsedMediaEmbed | null {
           provider: 'vimeo',
           providerLabel: 'Vimeo Embed',
           id: vimeoId,
-          canonicalUrl: vimeoHash ? `https://vimeo.com/${vimeoId}/${vimeoHash}` : `https://vimeo.com/${vimeoId}`,
-          embedUrl: `https://player.vimeo.com/video/${vimeoId}?${hQuery}autoplay=1&title=0&byline=0&portrait=0`,
+          canonicalUrl: vimeoHash
+            ? `https://vimeo.com/${vimeoId}/${vimeoHash}`
+            : `https://vimeo.com/${vimeoId}`,
+          embedUrl: `https://player.vimeo.com/video/${vimeoId}?${hQuery}api=1&autoplay=1&title=0&byline=0&portrait=0`,
           thumbnailUrl: null
         };
       }
@@ -422,7 +426,9 @@ export function parseMediaEmbedUrl(input: string): ParsedMediaEmbed | null {
     // Fallback regex parsing for Vimeo / Dailymotion
   }
 
-  const vimeoMatch = trimmed.match(/(?:player\.)?vimeo\.com\/(?:video\/|channels\/[^/]+\/|groups\/[^/]+\/videos\/)?(\d+)/i);
+  const vimeoMatch = trimmed.match(
+    /(?:player\.)?vimeo\.com\/(?:video\/|channels\/[^/]+\/|groups\/[^/]+\/videos\/)?(\d+)/i
+  );
   if (vimeoMatch) {
     const vimeoId = vimeoMatch[1];
     return {
@@ -430,12 +436,14 @@ export function parseMediaEmbedUrl(input: string): ParsedMediaEmbed | null {
       providerLabel: 'Vimeo Embed',
       id: vimeoId,
       canonicalUrl: `https://vimeo.com/${vimeoId}`,
-      embedUrl: `https://player.vimeo.com/video/${vimeoId}?autoplay=1&title=0&byline=0&portrait=0`,
+      embedUrl: `https://player.vimeo.com/video/${vimeoId}?api=1&autoplay=1&title=0&byline=0&portrait=0`,
       thumbnailUrl: null
     };
   }
 
-  const dmMatch = trimmed.match(/(?:dailymotion\.com\/(?:embed\/)?video\/|dai\.ly\/)([a-zA-Z0-9]+)/i);
+  const dmMatch = trimmed.match(
+    /(?:dailymotion\.com\/(?:embed\/)?video\/|dai\.ly\/)([a-zA-Z0-9]+)/i
+  );
   if (dmMatch) {
     const dmId = dmMatch[1];
     return {

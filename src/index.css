@@ -84,11 +84,17 @@
     width: 100%;
     margin: 0;
     padding: 0;
-    background-color: #121317;
+    background-color: #0d0e12;
     color: #e3e2e8;
     font-family: "Plus Jakarta Sans", sans-serif;
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, a, input, select, textarea {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom, 0px);

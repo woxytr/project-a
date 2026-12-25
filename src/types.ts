@@ -1,9 +1,42 @@
 export type TabType = 'ana-sayfa' | 'ara' | 'odalarim' | 'profil';
 
-export type ScreenView = 
+export type ScreenView =
   | { type: 'tabs'; tab: TabType }
-  | { type: 'live-room'; roomId: string }
+  | { type: 'live-room'; roomId: string; initialSeekSec?: number }
   | { type: 'session-details'; sessionId: string };
+
+export interface CreateRoomConfig {
+  title: string;
+  mediaUrl: string;
+  coverImage?: string;
+  platform: string;
+  category: string;
+  isPrivate: boolean;
+  isVoiceEnabled: boolean;
+  isHostOnlyControl: boolean;
+  pin: string;
+}
+
+export interface RoomReaction {
+  id: string;
+  userId: string;
+  userName: string;
+  emoji: string;
+  createdAtMs: number;
+}
+
+export interface NotificationItem {
+  id: string;
+  type: 'friend_request' | 'room_invite' | 'system';
+  title: string;
+  subtitle: string;
+  senderName?: string;
+  senderAvatar?: string;
+  roomId?: string;
+  read: boolean;
+  accepted?: boolean;
+  createdAtLabel: string;
+}
 
 export interface Participant {
   id: string;
@@ -30,9 +63,12 @@ export interface QueueItem {
 
 export interface ChatMessage {
   id: string;
+  clientId?: string;
+  createdAtMs?: number;
+  pending?: boolean;
   userId: string;
   userName: string;
-  userRole?: 'HOST' | 'Üye' | 'Misafir' | 'Top Speaker';
+  userRole?: 'HOST' | 'Üye' | 'Top Speaker';
   timecode: string;
   createdAtLabel?: string;
   text: string;
@@ -73,10 +109,37 @@ export interface WatchRoom {
   updatedAtMs?: number;
   updatedBy?: string;
   syncLatency?: string;
+  imdbRating?: number;
+  imdbId?: string;
+}
+
+export interface CuratedYouTubeMovie {
+  id: string;
+  title: string;
+  originalTitle: string;
+  year: number;
+  director: string;
+  genre: string;
+  category: string;
+  duration: string;
+  durationMinutes: number;
+  youtubeId: string;
+  youtubeUrl: string;
+  thumbnailUrl: string;
+  imdbId: string;
+  imdbUrl: string;
+  imdbRating: number;
+  imdbVotes: string;
+  monthlyViews: number;
+  monthlyViewsLabel: string;
+  description: string;
+  isFeatureLength?: boolean;
 }
 
 export interface SessionArchive {
   id: string;
+  roomId?: string;
+  createdAtMs?: number;
   title: string;
   directorAndGenre: string;
   durationText: string;
@@ -119,6 +182,8 @@ export interface FriendUser {
   lastWatched?: string;
   watchSyncType?: string;
   loyaltyBadge?: boolean;
+  roomId?: string;
+  groupName?: string;
 }
 
 export interface CuratedCollection {
@@ -132,4 +197,5 @@ export interface CuratedCollection {
   badgeColor: string;
   actionText: string;
   actionColor: string;
+  categoryFilter?: string;
 }

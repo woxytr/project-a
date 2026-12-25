@@ -1,6 +1,8 @@
 {
-  "name": "WatchWith - Canlı & Senkronize İzleme Odaları",
+  "name": "Remix WatchWith - 3. sürüm",
   "description": "Birlikte film ve dizi izleme platformu. Senkronize oynatma, canlı sesli sohbet, reaksiyonlar ve kişiselleştirilmiş odalar.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
